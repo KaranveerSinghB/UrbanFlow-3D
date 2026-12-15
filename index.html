@@ -1,0 +1,3756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UrbanFlow-3D v4: CEE Research &amp; Optimization Workbench</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 + OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Glassmorphic scientific panels */
+    .sci-panel {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(51, 65, 85, 0.72);
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.65);
+    }
+
+    /* Custom range sliders */
+    input[type="range"].sci-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].sci-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"].sci-slider:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Sleek scrollbars */
+    .sci-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .sci-scroll::-webkit-scrollbar-track { background: transparent; }
+    .sci-scroll::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.6); border-radius: 999px; }
+    .sci-scroll::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.85); }
+
+    #three-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 select-none">
+
+  <!-- Full-Viewport 3D WebGL Canvas Container -->
+  <div id="three-container"></div>
+
+  <!-- Top Telemetry & Toolbar -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Left Brand + Mobile Toggle -->
+    <div class="sci-panel rounded-xl px-2.5 py-1.5 flex items-center gap-2 pointer-events-auto">
+      <button id="btn-toggle-left" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs transition" title="Toggle Solver Controls">
+        ☰
+      </button>
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <h1 class="text-xs sm:text-sm font-bold tracking-tight text-slate-100">UrbanFlow-3D <span class="text-sky-400">v4</span></h1>
+        <span class="hidden lg:inline-block text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">UQ • ML • OPT • SENSORS</span>
+      </div>
+    </div>
+
+    <!-- Center Live Solver Telemetry Strip -->
+    <div class="hidden md:flex sci-panel rounded-xl px-3 py-1.5 items-center gap-4 text-[10px] font-mono pointer-events-auto">
+      <div class="flex flex-col">
+        <span class="text-slate-400 text-[8px] uppercase">Grid / Domain</span>
+        <span class="text-slate-100"><span id="tel-grid">28×28×14</span> <span class="text-slate-500">|</span> <span id="tel-domain">200×200×80m</span></span>
+      </div>
+      <div class="h-5 w-px bg-slate-800"></div>
+      <div class="flex flex-col">
+        <span class="text-slate-400 text-[8px] uppercase">Morphology (λp / H̄)</span>
+        <span class="text-sky-300"><span id="tel-lp">0.015</span> <span class="text-slate-500">/</span> <span id="tel-hmean">25.0 m</span></span>
+      </div>
+      <div class="h-5 w-px bg-slate-800"></div>
+      <div class="flex flex-col">
+        <span class="text-slate-400 text-[8px] uppercase">RMS ∇·u</span>
+        <span id="tel-div" class="text-emerald-300">0.00e+0</span>
+      </div>
+      <div class="h-5 w-px bg-slate-800"></div>
+      <div class="flex flex-col">
+        <span class="text-slate-400 text-[8px] uppercase">Solve</span>
+        <span id="tel-time" class="text-amber-300">0 ms</span>
+      </div>
+    </div>
+
+    <!-- Right Quick Actions + Mobile Toggle -->
+    <div class="sci-panel rounded-xl px-2 py-1.5 flex items-center gap-1.5 pointer-events-auto">
+      <button id="btn-pause" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition">
+        ⏸ Pause
+      </button>
+      <button id="btn-reset" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition" title="Reset Plume Particles">
+        ↺ Plume
+      </button>
+      <button id="btn-toggle-right" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs transition" title="Toggle Research Panel">
+        📊
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Sidebar: Geometry, Atmospheric Boundary Layer, UHI/Canopies & Layers -->
+  <aside id="left-panel" class="fixed top-14 bottom-2.5 left-2.5 z-20 w-72 sm:w-80 sci-panel rounded-2xl flex flex-col overflow-hidden transition-transform duration-300">
+    <div class="flex-1 overflow-y-auto sci-scroll p-3 space-y-3.5 text-xs">
+
+      <!-- 1. Urban Geometry & OSM GeoJSON Loader -->
+      <section class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[10px] font-semibold uppercase tracking-wider text-sky-400">1. Urban Geometry &amp; OSM</h2>
+          <span id="bldg-count-badge" class="text-[9px] font-mono text-slate-400">1 bldg</span>
+        </div>
+        <select id="select-preset" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-400">
+          <option value="cedval_a1" selected>CEDVAL A1-1 (Wind-Tunnel Single Block)</option>
+          <option value="cedval_b1">CEDVAL B1-1 (Wind-Tunnel 3×3 Array)</option>
+          <option value="mit_kendall">MIT / Kendall Square (OSM GeoJSON)</option>
+          <option value="midtown">Midtown Street Canyon (OSM GeoJSON)</option>
+        </select>
+
+        <!-- Custom GeoJSON Dropzone -->
+        <label id="geojson-dropzone" class="block border border-dashed border-slate-700 hover:border-sky-400/70 bg-slate-900/60 rounded-xl p-2 text-center cursor-pointer transition">
+          <input id="input-geojson" type="file" accept=".geojson,.json" class="hidden" />
+          <div class="text-[10px] text-slate-300 font-medium">📂 Drop or Upload OSM .geojson</div>
+          <div class="text-[9px] text-slate-500">Auto-projects WGS84 → local Cartesian meters</div>
+        </label>
+
+        <!-- Grid Resolution Selector -->
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <span class="text-[10px] text-slate-400">Solver Grid</span>
+          <div class="grid grid-cols-3 gap-1 flex-1">
+            <button data-grid="20,20,10" class="grid-res-btn py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-400 hover:text-slate-100 transition">20³</button>
+            <button data-grid="28,28,14" class="grid-res-btn py-1 rounded-lg bg-sky-500/20 border border-sky-400/60 text-[10px] font-mono text-sky-200 font-semibold transition">28³</button>
+            <button data-grid="36,36,18" class="grid-res-btn py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-400 hover:text-slate-100 transition">36³</button>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800" />
+
+      <!-- 2. Atmospheric Boundary Layer (ABL) -->
+      <section class="space-y-2">
+        <h2 class="text-[10px] font-semibold uppercase tracking-wider text-sky-400">2. Atmospheric Boundary Layer</h2>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Ref. Wind Speed U_ref</span>
+            <span id="val-uref" class="font-mono text-sky-300">6.0 m/s</span>
+          </div>
+          <input id="slider-uref" type="range" min="1.5" max="16.0" step="0.5" value="6.0" class="sci-slider" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Wind Direction (From)</span>
+            <span id="val-wdir" class="font-mono text-sky-300">270° (W)</span>
+          </div>
+          <input id="slider-wdir" type="range" min="0" max="355" step="5" value="270" class="sci-slider" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <div class="flex justify-between text-[10px] mb-1">
+              <span class="text-slate-400">Roughness z₀</span>
+              <span id="val-z0" class="font-mono text-sky-300">0.35 m</span>
+            </div>
+            <input id="slider-z0" type="range" min="0.05" max="1.50" step="0.05" value="0.35" class="sci-slider" />
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Stability Class</label>
+            <select id="select-stability" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1 text-[10px] text-slate-200">
+              <option value="A">A (Very Unstable)</option>
+              <option value="B">B (Unstable)</option>
+              <option value="C">C (Slightly Unst.)</option>
+              <option value="D" selected>D (Neutral)</option>
+              <option value="E">E (Stable)</option>
+              <option value="F">F (Very Stable)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800" />
+
+      <!-- 3. Urban Heat Island (UHI) & 3D Porous Canopies -->
+      <section class="space-y-2">
+        <h2 class="text-[10px] font-semibold uppercase tracking-wider text-amber-400">3. UHI &amp; 3D Porous Canopies</h2>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Solar Insolation</span>
+            <span id="val-solar" class="font-mono text-amber-300">650 W/m²</span>
+          </div>
+          <input id="slider-solar" type="range" min="0" max="1000" step="25" value="650" class="sci-slider" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <div class="flex justify-between text-[10px] mb-1">
+              <span class="text-slate-400">Albedo</span>
+              <span id="val-albedo" class="font-mono text-amber-300">0.20</span>
+            </div>
+            <input id="slider-albedo" type="range" min="0.10" max="0.60" step="0.02" value="0.20" class="sci-slider" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px] mb-1">
+              <span class="text-slate-400">Bg. Veg %</span>
+              <span id="val-veg" class="font-mono text-emerald-300">15%</span>
+            </div>
+            <input id="slider-veg" type="range" min="0" max="100" step="5" value="15" class="sci-slider" />
+          </div>
+        </div>
+
+        <!-- 3D Porous Canopy Drag Controls -->
+        <div class="bg-slate-900/75 border border-emerald-500/25 rounded-xl p-2 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold text-emerald-300">3D Porous Canopy Drag</span>
+            <span id="canopy-count-badge" class="text-[9px] font-mono text-emerald-400">0 zones</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex justify-between text-[10px] mb-0.5">
+                <span class="text-slate-400">LAD a(z)</span>
+                <span id="val-lad" class="font-mono text-emerald-300">0.80</span>
+              </div>
+              <input id="slider-lad" type="range" min="0.10" max="2.50" step="0.10" value="0.80" class="sci-slider" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] mb-0.5">
+                <span class="text-slate-400">Drag C_d</span>
+                <span id="val-cd" class="font-mono text-emerald-300">0.20</span>
+              </div>
+              <input id="slider-cd" type="range" min="0.05" max="0.50" step="0.05" value="0.20" class="sci-slider" />
+            </div>
+          </div>
+          <div class="flex gap-1.5">
+            <button id="btn-place-canopy" class="flex-1 py-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-500/20 border border-slate-700 text-[10px] font-medium text-slate-200 transition">
+              🌲 Place Canopy
+            </button>
+            <button id="btn-clear-canopies" class="py-1 px-2 rounded-lg bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-[10px] text-slate-400 hover:text-rose-300 transition" title="Clear all 3D tree canopies">
+              Clear
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-slate-800" />
+
+      <!-- 4. Visualization Layers -->
+      <section class="space-y-2 pb-1">
+        <h2 class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">4. Visualization Layers</h2>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-streamlines" type="checkbox" checked class="accent-sky-400" />
+            <span>Streamlines</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-plume" type="checkbox" checked class="accent-sky-400" />
+            <span>Plume (2.5k)</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-slice" type="checkbox" checked class="accent-sky-400" />
+            <span>Cut-Plane</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-masts" type="checkbox" checked class="accent-amber-400" />
+            <span>Sensor Masts</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer col-span-2">
+            <input id="chk-canopies" type="checkbox" checked class="accent-emerald-400" />
+            <span>3D Porous Tree Canopies</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer col-span-2">
+            <input id="chk-sensors" type="checkbox" checked class="accent-cyan-400" />
+            <span>Optimal AQ Sensors (3D)</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Scalar Field</label>
+            <select id="select-scalar" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1 text-[10px] text-slate-200">
+              <option value="speed" selected>Wind Speed |U|</option>
+              <option value="temp">Thermal ΔT (°C)</option>
+              <option value="conc">Conc. (µg/m³)</option>
+              <option value="lawson">Lawson Comfort</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Cut-Plane Axis</label>
+            <select id="select-plane-axis" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1 text-[10px] text-slate-200">
+              <option value="horizontal" selected>Horizontal (z)</option>
+              <option value="vertical">Vertical (y=0)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[10px] mb-1">
+            <span class="text-slate-400">Cut-Plane Position</span>
+            <span id="val-slice-pos" class="font-mono text-emerald-300">12%</span>
+          </div>
+          <input id="slider-slice-pos" type="range" min="2" max="95" step="2" value="12" class="sci-slider" />
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Right Sidebar: Validation/ML, UQ/Sens, 24h Met, Optimize & Verify/Export -->
+  <aside id="right-panel" class="fixed top-14 bottom-2.5 right-2.5 z-20 w-80 sm:w-96 sci-panel rounded-2xl flex flex-col overflow-hidden transition-transform duration-300">
+    <!-- 5-Tab Header -->
+    <div class="grid grid-cols-5 border-b border-slate-800 bg-slate-900/60">
+      <button id="tab-btn-val" class="right-tab-btn py-2 text-[9px] font-semibold uppercase tracking-wider text-sky-400 border-b-2 border-sky-400 transition">
+        Val/ML
+      </button>
+      <button id="tab-btn-uq" class="right-tab-btn py-2 text-[9px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition">
+        UQ
+      </button>
+      <button id="tab-btn-met" class="right-tab-btn py-2 text-[9px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition">
+        24h Met
+      </button>
+      <button id="tab-btn-opt" class="right-tab-btn py-2 text-[9px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition">
+        Optimize
+      </button>
+      <button id="tab-btn-grid" class="right-tab-btn py-2 text-[9px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition">
+        Verify
+      </button>
+    </div>
+
+    <!-- Tab 1: Validation & Hybrid ML Closure -->
+    <div id="tab-content-val" class="right-tab-panel flex-1 overflow-y-auto sci-scroll p-3 space-y-3 text-xs">
+      <!-- Benchmark Banner -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
+        <div>
+          <div class="text-[11px] font-semibold text-slate-200" id="val-bench-name">CEDVAL A1-1 Wind-Tunnel</div>
+          <div class="text-[10px] text-slate-400">Chang &amp; Hanna (2004) Acceptance Criteria</div>
+        </div>
+        <span id="val-active-badge" class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">ACTIVE</span>
+      </div>
+
+      <!-- Hybrid Physics + ML Residual Closure Card -->
+      <div class="bg-slate-900/90 border border-violet-500/30 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-semibold text-violet-300">Hybrid Physics + ML Closure</div>
+            <div class="text-[9px] text-slate-400">Ridge-RBF Δu(x/H, z/H) + 5-Fold LOSO CV</div>
+          </div>
+          <button id="btn-toggle-ml" class="px-2 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/50 text-violet-200 text-[10px] font-semibold transition whitespace-nowrap">
+            Train &amp; Apply ML
+          </button>
+        </div>
+        <div id="ml-compare-box" class="hidden space-y-1.5 pt-1 border-t border-slate-800">
+          <div class="grid grid-cols-3 gap-1.5 text-center font-mono text-[9px]">
+            <div class="bg-slate-950/70 rounded p-1">
+              <div class="text-slate-400">In-Sample RMSE</div>
+              <div id="ml-rmse-diff" class="text-sky-300 font-semibold">—</div>
+            </div>
+            <div class="bg-slate-950/70 rounded p-1 border border-emerald-500/30">
+              <div class="text-emerald-400">LOSO CV RMSE</div>
+              <div id="ml-cv-rmse" class="text-emerald-300 font-semibold">—</div>
+            </div>
+            <div class="bg-slate-950/70 rounded p-1 border border-emerald-500/30">
+              <div class="text-emerald-400">LOSO CV FAC2</div>
+              <div id="ml-cv-fac2" class="text-emerald-300 font-semibold">—</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[9px] font-mono">
+            <span id="ml-transfer-out" class="text-slate-400 truncate">Cross-geom A1→B1: not run</span>
+            <button id="btn-ml-transfer" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-violet-500/25 border border-slate-700 text-violet-300 transition whitespace-nowrap">
+              Test A1→B1 Transfer
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chang & Hanna Metrics Grid -->
+      <div class="grid grid-cols-5 gap-1.5 text-center font-mono">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-1.5">
+          <div class="text-[8px] text-slate-400">FAC2</div>
+          <div id="met-fac2" class="text-xs font-bold text-emerald-300 mt-0.5">—</div>
+          <div id="badge-fac2" class="text-[7px] mt-0.5 text-slate-500">≥0.50</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-1.5">
+          <div class="text-[8px] text-slate-400">|FB|</div>
+          <div id="met-fb" class="text-xs font-bold text-sky-300 mt-0.5">—</div>
+          <div id="badge-fb" class="text-[7px] mt-0.5 text-slate-500">≤0.30</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-1.5">
+          <div class="text-[8px] text-slate-400">RMSE</div>
+          <div id="met-rmse" class="text-xs font-bold text-amber-300 mt-0.5">—</div>
+          <div class="text-[7px] mt-0.5 text-slate-500">U/Uref</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-1.5">
+          <div class="text-[8px] text-slate-400">NMSE</div>
+          <div id="met-nmse" class="text-xs font-bold text-sky-300 mt-0.5">—</div>
+          <div id="badge-nmse" class="text-[7px] mt-0.5 text-slate-500">≤1.50</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-1.5">
+          <div class="text-[8px] text-slate-400">R</div>
+          <div id="met-r" class="text-xs font-bold text-emerald-300 mt-0.5">—</div>
+          <div class="text-[7px] mt-0.5 text-slate-500">corr</div>
+        </div>
+      </div>
+
+      <!-- Chart 1: Observed vs Predicted Scatter (with FAC2 cone) -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-[11px] font-semibold text-slate-200">Observed vs. Predicted (U/U_ref)</h3>
+          <span class="text-[9px] font-mono text-emerald-400">Shaded: FAC2</span>
+        </div>
+        <canvas id="chart-scatter" width="320" height="150" class="w-full h-36 rounded bg-slate-950/60"></canvas>
+      </div>
+
+      <!-- Chart 2: Vertical Velocity Profile (z/H) -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <div class="flex items-center justify-between mb-1.5 gap-2">
+          <div>
+            <h3 class="text-[11px] font-semibold text-slate-200">Vertical Profile (z/H)</h3>
+            <span id="profile-ci-note" class="text-[8px] font-mono text-violet-400 hidden">Shaded: 95% Monte Carlo CI</span>
+          </div>
+          <select id="select-station" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-mono text-sky-300 focus:outline-none">
+            <option value="-0.5">x/H = -0.5 (Upwind)</option>
+            <option value="0.5" selected>x/H = +0.5 (Cavity)</option>
+            <option value="1.0">x/H = +1.0 (Near Wake)</option>
+            <option value="2.0">x/H = +2.0 (Mid Wake)</option>
+            <option value="4.0">x/H = +4.0 (Recovery)</option>
+          </select>
+        </div>
+        <canvas id="chart-profile" width="320" height="155" class="w-full h-36 rounded bg-slate-950/60"></canvas>
+      </div>
+
+      <!-- Virtual Anemometer Probe Readout -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-[11px] font-semibold text-slate-200">Virtual Anemometer Probe</h3>
+          <span class="text-[9px] text-slate-400">Click 3D scene</span>
+        </div>
+        <div id="probe-readout" class="text-[10px] font-mono text-slate-400">
+          Click anywhere on the ground or buildings to sample local (u, v, w, |U|, ΔT, C).
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Ensemble UQ & Sensitivity Analysis -->
+    <div id="tab-content-uq" class="right-tab-panel hidden flex-1 overflow-y-auto sci-scroll p-3 space-y-3 text-xs">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-[11px] font-semibold text-slate-200">Monte Carlo Ensemble UQ</h3>
+            <p class="text-[10px] text-slate-400">Latin-Hypercube perturbations (N=36 runs)</p>
+          </div>
+          <button id="btn-run-uq" class="px-2.5 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/50 text-violet-200 text-[11px] font-semibold transition">
+            ▶ Run UQ
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[10px] font-mono text-slate-300 bg-slate-950/60 p-2 rounded-lg border border-slate-800/80">
+          <span>U_ref: ±15%</span>
+          <span>Wind Dir: ±12°</span>
+          <span>Roughness z₀: ±35%</span>
+          <span>Albedo: ±0.08</span>
+        </div>
+      </div>
+
+      <!-- UQ Summary Metrics -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2">
+          <div class="text-[9px] text-slate-400 font-mono">Mean 95% CI Half-Width</div>
+          <div id="uq-ci-width" class="font-mono text-sm font-bold text-violet-300 mt-0.5">—</div>
+          <div class="text-[8px] text-slate-500">Norm. U/U_ref across masts</div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2">
+          <div class="text-[9px] text-slate-400 font-mono">Ensemble Runtime</div>
+          <div id="uq-runtime" class="font-mono text-sm font-bold text-sky-300 mt-0.5">—</div>
+          <div class="text-[8px] text-slate-500">36 Eulerian 3D solves</div>
+        </div>
+      </div>
+
+      <!-- Tornado Sensitivity Chart -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-[11px] font-semibold text-slate-200">Sensitivity Ranking (Tornado)</h3>
+          <span class="text-[9px] font-mono text-sky-400">Δ|U| &amp; ΔT Impact</span>
+        </div>
+        <canvas id="chart-tornado" width="320" height="175" class="w-full h-44 rounded bg-slate-950/60"></canvas>
+        <p class="text-[9px] text-slate-400 mt-1.5">
+          After running UQ, 95% confidence bands are overlaid automatically onto the Vertical Profile chart in the <span class="text-sky-300">Val / ML</span> tab.
+        </p>
+      </div>
+    </div>
+
+    <!-- Tab 3: Live 24-Hour Meteorological Forcing & Lawson Comfort -->
+    <div id="tab-content-met" class="right-tab-panel hidden flex-1 overflow-y-auto sci-scroll p-3 space-y-3 text-xs">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-[11px] font-semibold text-slate-200">24-Hr Meteorological Forcing</h3>
+            <div id="met-coords-label" class="text-[9px] font-mono text-slate-400">Lat 42.3605, Lon -71.0895</div>
+          </div>
+          <span id="met-source-badge" class="text-[8px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">IDLE</span>
+        </div>
+        <button id="btn-run-met" class="w-full py-1.5 px-3 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/50 text-sky-200 text-[11px] font-semibold transition">
+          ☁ Fetch Open-Meteo &amp; Run 24h Diurnal Sweep
+        </button>
+      </div>
+
+      <!-- Hour Scrubber -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-300 font-medium">Diurnal Hour Scrubber</span>
+          <span id="met-hour-label" class="font-mono text-sky-300">12:00 UTC</span>
+        </div>
+        <input id="slider-met-hour" type="range" min="0" max="23" step="1" value="12" class="sci-slider" disabled />
+        <div id="met-hour-stats" class="grid grid-cols-3 gap-1 pt-1 text-center font-mono text-[10px]">
+          <div class="bg-slate-950/70 rounded p-1 text-sky-300">U: — m/s</div>
+          <div class="bg-slate-950/70 rounded p-1 text-amber-300">Sol: — W/m²</div>
+          <div class="bg-slate-950/70 rounded p-1 text-rose-300">T: — °C</div>
+        </div>
+      </div>
+
+      <!-- 24h Diurnal Chart -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-[11px] font-semibold text-slate-200">24h Wind &amp; Peak Thermal T_ped</h3>
+          <span class="text-[9px] font-mono text-amber-300">Blue: U_10m | Amber: T_ped</span>
+        </div>
+        <canvas id="chart-diurnal" width="320" height="145" class="w-full h-36 rounded bg-slate-950/60"></canvas>
+      </div>
+
+      <!-- Lawson Pedestrian Wind Comfort Summary -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-[11px] font-semibold text-slate-200">Lawson Wind Comfort (z=2m)</h3>
+          <button id="btn-show-lawson" class="text-[9px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition">
+            Map on 3D Plane
+          </button>
+        </div>
+        <div id="lawson-bars" class="space-y-1 text-[10px] font-mono text-slate-400">
+          Run the 24h sweep to classify pedestrian zones (Sitting / Standing / Strolling / Uncomfortable) and heat-stress hours.
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Inverse Design & Computational Optimization (Mitigation + AQ Sensors) -->
+    <div id="tab-content-opt" class="right-tab-panel hidden flex-1 overflow-y-auto sci-scroll p-3 space-y-3 text-xs">
+      <!-- 1. Automated Urban Mitigation Optimizer -->
+      <div class="bg-slate-900/90 border border-emerald-500/30 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-[11px] font-semibold text-emerald-300">1. Urban Mitigation Optimizer</h3>
+            <p class="text-[9px] text-slate-400">Physics-in-the-loop greedy 3D canopy placement</p>
+          </div>
+          <span id="opt-mit-badge" class="text-[8px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">READY</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <div class="flex justify-between text-[10px] mb-0.5">
+              <span class="text-slate-400">Canopy Budget K</span>
+              <span id="val-opt-canopies" class="font-mono text-emerald-300">4</span>
+            </div>
+            <input id="slider-opt-canopies" type="range" min="1" max="6" step="1" value="4" class="sci-slider" />
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5">Objective</label>
+            <select id="select-opt-obj" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-[10px] text-slate-200">
+              <option value="cooling" selected>Max Cooling (UHI)</option>
+              <option value="balanced">Cool + Ventilation</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex gap-1.5">
+          <button id="btn-run-mit-opt" class="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-200 text-[10px] font-semibold transition">
+            🌲 Optimize Canopies
+          </button>
+          <button id="btn-run-pareto" class="py-1.5 px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-200 text-[10px] font-semibold transition whitespace-nowrap" title="Sweep Cooling vs. Ventilation trade-off frontier">
+            📈 Pareto
+          </button>
+        </div>
+
+        <div id="opt-mit-summary" class="hidden grid grid-cols-3 gap-1.5 text-center font-mono text-[9px] pt-1 border-t border-slate-800">
+          <div class="bg-slate-950/70 rounded p-1">
+            <div class="text-slate-400">Mean ΔT</div>
+            <div id="opt-mit-mean" class="text-emerald-300 font-semibold">—</div>
+          </div>
+          <div class="bg-slate-950/70 rounded p-1">
+            <div class="text-slate-400">Peak Drop</div>
+            <div id="opt-mit-peak" class="text-sky-300 font-semibold">—</div>
+          </div>
+          <div class="bg-slate-950/70 rounded p-1">
+            <div class="text-slate-400">Evals / Time</div>
+            <div id="opt-mit-time" class="text-amber-300 font-semibold">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Optimal Air-Quality Sensor Placement -->
+      <div class="bg-slate-900/90 border border-cyan-500/30 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-[11px] font-semibold text-cyan-300">2. Optimal AQ Sensor Placement</h3>
+            <p class="text-[9px] text-slate-400">Submodular (1−1/e) 8-wind-rose plume detection</p>
+          </div>
+          <span id="opt-sen-badge" class="text-[8px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">READY</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <div class="flex justify-between text-[10px] mb-0.5">
+              <span class="text-slate-400">Sensor Budget N</span>
+              <span id="val-opt-sensors" class="font-mono text-cyan-300">5</span>
+            </div>
+            <input id="slider-opt-sensors" type="range" min="2" max="8" step="1" value="5" class="sci-slider" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px] mb-0.5">
+              <span class="text-slate-400">Detect Radius</span>
+              <span id="val-opt-radius" class="font-mono text-cyan-300">28 m</span>
+            </div>
+            <input id="slider-opt-radius" type="range" min="16" max="44" step="4" value="28" class="sci-slider" />
+          </div>
+        </div>
+
+        <div class="flex gap-1.5">
+          <button id="btn-run-sen-opt" class="flex-1 py-1.5 px-2.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/50 text-cyan-200 text-[10px] font-semibold transition">
+            📡 Optimize Sensor Network
+          </button>
+          <button id="btn-clear-sensors" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-[10px] text-slate-400 hover:text-rose-300 transition">
+            Clear
+          </button>
+        </div>
+
+        <div id="opt-sen-summary" class="hidden grid grid-cols-3 gap-1.5 text-center font-mono text-[9px] pt-1 border-t border-slate-800">
+          <div class="bg-slate-950/70 rounded p-1">
+            <div class="text-slate-400">Detect Prob</div>
+            <div id="opt-sen-prob" class="text-cyan-300 font-semibold">—</div>
+          </div>
+          <div class="bg-slate-950/70 rounded p-1">
+            <div class="text-slate-400">Wind Roses</div>
+            <div class="text-sky-300 font-semibold">8 dirs (45°)</div>
+          </div>
+          <div class="bg-slate-950/70 rounded p-1">
+            <div class="text-slate-400">Runtime</div>
+            <div id="opt-sen-time" class="text-amber-300 font-semibold">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Convergence / Marginal Gain Chart -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-[11px] font-semibold text-slate-200" id="opt-chart-title">Optimization Convergence</h3>
+          <span class="text-[9px] font-mono text-slate-400" id="opt-chart-legend">Run either optimizer</span>
+        </div>
+        <canvas id="chart-opt" width="320" height="145" class="w-full h-36 rounded bg-slate-950/60"></canvas>
+      </div>
+
+      <!-- Placed Coordinates Table -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+        <h3 class="text-[11px] font-semibold text-slate-200 mb-1.5">Optimal Coordinates &amp; Marginal Gain</h3>
+        <div class="overflow-x-auto max-h-36 sci-scroll">
+          <table class="w-full text-[9px] font-mono text-left border-collapse">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800">
+                <th class="py-1">#</th>
+                <th class="py-1">Type</th>
+                <th class="py-1 text-right">(x, y, z) m</th>
+                <th class="py-1 text-right">Gain</th>
+              </tr>
+            </thead>
+            <tbody id="opt-coords-tbody" class="text-slate-300">
+              <tr><td colspan="4" class="py-2 text-center text-slate-500">No optimization run yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 5: Verification, Grid Convergence & Academic Export -->
+    <div id="tab-content-grid" class="right-tab-panel hidden flex-1 overflow-y-auto sci-scroll p-3 space-y-3 text-xs">
+      <!-- Automated Physics Verification Suite -->
+      <div class="bg-slate-900/80 border border-emerald-500/30 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-[11px] font-semibold text-emerald-300">Physics Verification Suite</h3>
+            <p class="text-[9px] text-slate-400">Invariants: ∇·u, Log-Law, Rotation, Canopy</p>
+          </div>
+          <button id="btn-run-verify" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-200 text-[10px] font-semibold transition">
+            ✓ Verify
+          </button>
+        </div>
+        <div id="verify-results" class="space-y-1 font-mono text-[10px] text-slate-400">
+          Click "Verify" to run automated physics invariant checks.
+        </div>
+      </div>
+
+      <!-- Grid Convergence Study -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-[11px] font-semibold text-slate-200">Grid-Convergence Study</h3>
+            <p class="text-[9px] text-slate-400">Coarse (20³) → Medium (28³) → Fine (36³)</p>
+          </div>
+          <button id="btn-run-grid-study" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/50 text-sky-200 text-[10px] font-semibold transition">
+            ▶ Run Study
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[9px] font-mono text-left border-collapse">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800">
+                <th class="py-1">Grid</th>
+                <th class="py-1 text-right">Cells</th>
+                <th class="py-1 text-right">Time</th>
+                <th class="py-1 text-right">∇·u</th>
+                <th class="py-1 text-right">RMSE</th>
+              </tr>
+            </thead>
+            <tbody id="grid-study-tbody" class="text-slate-300">
+              <tr><td colspan="5" class="py-2 text-center text-slate-500">Click "Run Study" to benchmark 3 resolutions.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Academic Export (CSV, LaTeX, PNG & Reproducibility JSON) -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 space-y-2">
+        <h3 class="text-[11px] font-semibold text-slate-200">Academic Exports &amp; Figures</h3>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-export-csv" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-sky-300 transition">
+            ⬇ Validation CSV
+          </button>
+          <button id="btn-copy-latex" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-emerald-300 transition">
+            📋 Copy LaTeX Table
+          </button>
+          <button id="btn-export-png" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-amber-300 transition">
+            📸 Snapshot 3D PNG
+          </button>
+          <button id="btn-export-json" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-violet-300 transition">
+            📦 Repro Manifest
+          </button>
+        </div>
+        <pre id="latex-preview" class="text-[8px] font-mono text-slate-400 bg-slate-950/80 border border-slate-800 rounded-lg p-2 overflow-x-auto max-h-36 whitespace-pre"></pre>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl bg-slate-900/95 border border-sky-500/40 text-xs font-medium text-sky-200 shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <!-- Error Overlay (shown only if WebGL/script fails) -->
+  <div id="error-banner" class="hidden fixed inset-x-4 top-16 z-50 p-3 rounded-xl bg-rose-950/95 border border-rose-500/60 text-xs font-mono text-rose-200 shadow-2xl"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // =========================================================================
+    // 1. CONSTANTS, STABILITY DATABASE & WIND-TUNNEL BENCHMARK PROFILES
+    // =========================================================================
+    const KAPPA = 0.41;
+    const STATIONS_XH = [-0.5, 0.5, 1.0, 2.0, 4.0];
+    const PROFILE_ZH = [0.12, 0.28, 0.48, 0.72, 0.96, 1.24, 1.56, 1.92];
+
+    const STABILITY_DB = {
+      A: { turb: 1.55, buoy: 1.45 },
+      B: { turb: 1.30, buoy: 1.20 },
+      C: { turb: 1.12, buoy: 1.05 },
+      D: { turb: 1.00, buoy: 0.75 },
+      E: { turb: 0.78, buoy: 0.45 },
+      F: { turb: 0.58, buoy: 0.25 }
+    };
+
+    // Normalized U/U_ref vertical profiles inspired by University of Hamburg CEDVAL wind-tunnel datasets
+    const BENCHMARK_PROFILES = {
+      cedval_a1: {
+        label: 'CEDVAL A1-1 Wind-Tunnel',
+        profiles: {
+          '-0.5': [0.32, 0.48, 0.62, 0.76, 0.91, 1.06, 1.14, 1.21],
+          '0.5':  [-0.18, -0.14, -0.05, 0.14, 0.48, 0.98, 1.12, 1.20],
+          '1.0':  [-0.08, -0.02, 0.12, 0.34, 0.66, 1.00, 1.13, 1.20],
+          '2.0':  [0.18, 0.30, 0.44, 0.61, 0.80, 1.02, 1.13, 1.20],
+          '4.0':  [0.40, 0.56, 0.70, 0.82, 0.93, 1.05, 1.14, 1.21]
+        }
+      },
+      cedval_b1: {
+        label: 'CEDVAL B1-1 Array Wind-Tunnel',
+        profiles: {
+          '-0.5': [0.28, 0.44, 0.58, 0.74, 0.90, 1.05, 1.14, 1.21],
+          '0.5':  [-0.22, -0.18, -0.08, 0.10, 0.45, 0.95, 1.10, 1.19],
+          '1.0':  [-0.12, -0.06, 0.08, 0.28, 0.62, 0.98, 1.11, 1.19],
+          '2.0':  [0.14, 0.26, 0.40, 0.56, 0.76, 1.00, 1.12, 1.19],
+          '4.0':  [0.34, 0.50, 0.64, 0.78, 0.91, 1.04, 1.13, 1.20]
+        }
+      }
+    };
+
+    // Built-in GeoJSON Presets (CEDVAL local meters + Real WGS84 OSM urban districts)
+    function makeRectPoly(cx, cy, w, d) {
+      const hw = w * 0.5, hd = d * 0.5;
+      return [[[cx - hw, cy - hd], [cx + hw, cy - hd], [cx + hw, cy + hd], [cx - hw, cy + hd], [cx - hw, cy - hd]]];
+    }
+
+    function makeWGSBlock(lon0, lat0, dxM, dyM, wM, dM) {
+      const mPerDegLat = 111320;
+      const mPerDegLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+      const cx = lon0 + dxM / mPerDegLon;
+      const cy = lat0 + dyM / mPerDegLat;
+      const hw = (wM * 0.5) / mPerDegLon;
+      const hd = (dM * 0.5) / mPerDegLat;
+      return [[[cx - hw, cy - hd], [cx + hw, cy - hd], [cx + hw, cy + hd], [cx - hw, cy + hd], [cx - hw, cy - hd]]];
+    }
+
+    const PRESET_GEOJSONS = {
+      cedval_a1: {
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', properties: { name: 'CEDVAL Block A1', height: 25 }, geometry: { type: 'Polygon', coordinates: makeRectPoly(0, 0, 20, 30) } }
+        ]
+      },
+      cedval_b1: {
+        type: 'FeatureCollection',
+        features: (() => {
+          const feats = [];
+          const xs = [-48, 0, 48], ys = [-48, 0, 48];
+          let id = 1;
+          for (const x of xs) {
+            for (const y of ys) {
+              feats.push({
+                type: 'Feature',
+                properties: { name: `B1-Block-${id++}`, height: 25 },
+                geometry: { type: 'Polygon', coordinates: makeRectPoly(x, y, 20, 26) }
+              });
+            }
+          }
+          return feats;
+        })()
+      },
+      mit_kendall: {
+        type: 'FeatureCollection',
+        features: (() => {
+          // Real Cambridge / MIT Kendall Square WGS84 coordinates (42.3605° N, 71.0895° W)
+          const lon0 = -71.0895, lat0 = 42.3605;
+          const specs = [
+            { name: 'Stata Center (Bldg 32)', dx: -48, dy: -22, w: 34, d: 28, h: 32 },
+            { name: 'Green Building (Bldg 54)', dx: -2, dy: -46, w: 18, d: 22, h: 64 },
+            { name: 'MIT Media Lab (E14)', dx: 44, dy: -24, w: 32, d: 26, h: 28 },
+            { name: 'Kendall Biotech Tower', dx: -46, dy: 38, w: 28, d: 26, h: 46 },
+            { name: 'Main St Lab Complex', dx: 6, dy: 28, w: 34, d: 24, h: 38 },
+            { name: 'Broadway Innovation Hub', dx: 54, dy: 34, w: 26, d: 30, h: 42 }
+          ];
+          return specs.map(s => ({
+            type: 'Feature',
+            properties: { name: s.name, height: s.h },
+            geometry: { type: 'Polygon', coordinates: makeWGSBlock(lon0, lat0, s.dx, s.dy, s.w, s.d) }
+          }));
+        })()
+      },
+      midtown: {
+        type: 'FeatureCollection',
+        features: (() => {
+          const lon0 = -73.9855, lat0 = 40.7580;
+          const specs = [
+            { name: 'Tower NW', dx: -44, dy: -42, w: 28, d: 28, h: 58 },
+            { name: 'Tower N',  dx: 0,   dy: -42, w: 26, d: 26, h: 44 },
+            { name: 'Tower NE', dx: 44,  dy: -42, w: 28, d: 28, h: 52 },
+            { name: 'Tower W',  dx: -44, dy: 4,   w: 26, d: 26, h: 48 },
+            { name: 'Core Spire', dx: 0, dy: 4,   w: 24, d: 24, h: 66 },
+            { name: 'Tower E',  dx: 44,  dy: 4,   w: 26, d: 26, h: 40 },
+            { name: 'Tower SW', dx: -44, dy: 48,  w: 28, d: 26, h: 36 },
+            { name: 'Tower SE', dx: 44,  dy: 48,  w: 28, d: 26, h: 46 }
+          ];
+          return specs.map(s => ({
+            type: 'Feature',
+            properties: { name: s.name, height: s.h },
+            geometry: { type: 'Polygon', coordinates: makeWGSBlock(lon0, lat0, s.dx, s.dy, s.w, s.d) }
+          }));
+        })()
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE & EULERIAN GRID ARRAYS
+    // =========================================================================
+    const state = {
+      presetKey: 'cedval_a1',
+      isWGS84: false,
+      domainX: 200,
+      domainY: 200,
+      domainZ: 80,
+      nx: 28, ny: 28, nz: 14,
+      dx: 200 / 28, dy: 200 / 28, dz: 80 / 14,
+      // Atmospheric & Thermal Parameters
+      uRef: 6.0,
+      windDir: 270, // Meteorological: 270° = from West (+X flow)
+      z0: 0.35,
+      stability: 'D',
+      solar: 650,
+      albedo: 0.20,
+      vegPct: 15,
+      // 3D Porous Canopies
+      canopies: [],
+      placeCanopyMode: false,
+      showCanopies: true,
+      canopyLAD: 0.80,
+      canopyCd: 0.20,
+      // Optimal AQ Sensors & Optimization Results
+      sensors: [],
+      showSensors: true,
+      optCanopyBudget: 4,
+      optObjective: 'cooling',
+      optSensorBudget: 5,
+      optSensorRadius: 28,
+      optMitigationResult: null,
+      optSensorResult: null,
+      // Visualization Layers
+      paused: false,
+      showStreamlines: true,
+      showPlume: true,
+      showSlice: true,
+      showMasts: true,
+      scalarField: 'speed',
+      planeAxis: 'horizontal',
+      slicePosPct: 12,
+      // Morphology & Telemetry
+      buildings: [],
+      centroidLat: 42.3605,
+      centroidLon: -71.0895,
+      lambdaP: 0,
+      lambdaF: 0,
+      meanH: 25,
+      maxH: 25,
+      divRMS: 0,
+      solveTimeMs: 0,
+      // Validation & Hybrid ML Closure
+      selectedStation: '0.5',
+      valSamples: [],
+      valMetrics: { fac2: 0, rmse: 0, nmse: 0, fb: 0, r: 0 },
+      mlClosureEnabled: false,
+      mlWeights: null,
+      mlBaselineMetrics: null,
+      mlLosoMetrics: null,
+      mlTransferMetrics: null,
+      optParetoResult: null,
+      // Ensemble UQ & Sensitivity
+      uqBands: null,
+      uqSummary: null,
+      // 24h Met & Lawson Comfort
+      metHourly: null,
+      metSource: 'IDLE',
+      lawsonCounts: null,
+      heatStressHours: 0,
+      // Verification & Grid Study
+      verifyResults: [],
+      gridStudyResults: []
+    };
+
+    let solid, canopyDragField, uField, vField, wField, pField, tkeField, tempField, concField, concAccum, lawsonField;
+
+    function allocGrid(nx, ny, nz) {
+      state.nx = nx; state.ny = ny; state.nz = nz;
+      state.dx = state.domainX / nx;
+      state.dy = state.domainY / ny;
+      state.dz = state.domainZ / nz;
+      const n = nx * ny * nz;
+      solid = new Uint8Array(n);
+      canopyDragField = new Float32Array(n);
+      uField = new Float32Array(n);
+      vField = new Float32Array(n);
+      wField = new Float32Array(n);
+      pField = new Float32Array(n);
+      tkeField = new Float32Array(n);
+      tempField = new Float32Array(n);
+      concField = new Float32Array(n);
+      concAccum = new Float32Array(n);
+      lawsonField = new Float32Array(nx * ny);
+    }
+
+    function cellIdx(i, j, k) {
+      return i + state.nx * (j + state.ny * k);
+    }
+
+    // =========================================================================
+    // 3. UTILITIES (TOAST, COMPASS, GEOMETRY & TRILINEAR INTERPOLATION)
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2600);
+    }
+
+    function dirCompass(deg) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      return dirs[Math.round(((deg % 360) / 45)) % 8];
+    }
+
+    // Meteorological wind direction (where wind comes FROM) -> unit flow vector (ux, uy)
+    // 270° (West) -> flows +X (1, 0); 180° (South) -> flows -Y (0, -1) in Three.js Z-axis mapping
+    function getWindVec() {
+      const rad = (state.windDir * Math.PI) / 180;
+      const ux = -Math.sin(rad);
+      const uy = Math.cos(rad);
+      return { ux, uy };
+    }
+
+    function pointInRing(x, y, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1];
+        const xj = ring[j][0], yj = ring[j][1];
+        const intersect = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function ringArea(ring) {
+      let a = 0;
+      for (let i = 0; i < ring.length - 1; i++) {
+        a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+      }
+      return Math.abs(a * 0.5);
+    }
+
+    function sampleField(field, wx, wy, wz) {
+      const { nx, ny, nz, dx, dy, dz, domainX, domainY } = state;
+      const fx = (wx + domainX * 0.5) / dx - 0.5;
+      const fy = (wy + domainY * 0.5) / dy - 0.5;
+      const fz = wz / dz - 0.5;
+      const i0 = Math.max(0, Math.min(nx - 2, Math.floor(fx)));
+      const j0 = Math.max(0, Math.min(ny - 2, Math.floor(fy)));
+      const k0 = Math.max(0, Math.min(nz - 2, Math.floor(fz)));
+      const tx = Math.max(0, Math.min(1, fx - i0));
+      const ty = Math.max(0, Math.min(1, fy - j0));
+      const tz = Math.max(0, Math.min(1, fz - k0));
+
+      const c000 = field[cellIdx(i0, j0, k0)];
+      const c100 = field[cellIdx(i0 + 1, j0, k0)];
+      const c010 = field[cellIdx(i0, j0 + 1, k0)];
+      const c110 = field[cellIdx(i0 + 1, j0 + 1, k0)];
+      const c001 = field[cellIdx(i0, j0, k0 + 1)];
+      const c101 = field[cellIdx(i0 + 1, j0, k0 + 1)];
+      const c011 = field[cellIdx(i0, j0 + 1, k0 + 1)];
+      const c111 = field[cellIdx(i0 + 1, j0 + 1, k0 + 1)];
+
+      const c00 = c000 * (1 - tx) + c100 * tx;
+      const c10 = c010 * (1 - tx) + c110 * tx;
+      const c01 = c001 * (1 - tx) + c101 * tx;
+      const c11 = c011 * (1 - tx) + c111 * tx;
+      const c0 = c00 * (1 - ty) + c10 * ty;
+      const c1 = c01 * (1 - ty) + c11 * ty;
+      return c0 * (1 - tz) + c1 * tz;
+    }
+
+    // =========================================================================
+    // 4. OSM GEOJSON PROJECTION & BUILDING MORPHOLOGY PARSER
+    // =========================================================================
+    function loadGeoJSON(geojson, presetKey = 'custom') {
+      state.presetKey = presetKey;
+      const features = (geojson && geojson.features) ? geojson.features : [];
+      const rawPolys = [];
+      const allPts = [];
+
+      for (const f of features) {
+        if (!f || !f.geometry) continue;
+        const g = f.geometry;
+        const props = f.properties || {};
+        let h = parseFloat(props.height || props['building:height'] || (props['building:levels'] ? props['building:levels'] * 3.5 : 22));
+        if (!Number.isFinite(h) || h < 4) h = 22;
+        h = Math.min(72, h);
+        const name = props.name || 'Building';
+
+        const polyList = g.type === 'Polygon' ? [g.coordinates] : (g.type === 'MultiPolygon' ? g.coordinates : []);
+        for (const poly of polyList) {
+          if (!poly || !poly[0] || poly[0].length < 3) continue;
+          rawPolys.push({ name, height: h, ring: poly[0] });
+          for (const pt of poly[0]) allPts.push(pt);
+        }
+      }
+
+      if (rawPolys.length === 0) {
+        showToast('No Polygon building footprints found in GeoJSON');
+        return;
+      }
+
+      // Compute centroid and detect WGS84 vs local meters
+      let sumX = 0, sumY = 0;
+      for (const p of allPts) { sumX += p[0]; sumY += p[1]; }
+      const cX = sumX / allPts.length;
+      const cY = sumY / allPts.length;
+      const isWGS = Math.abs(cX) <= 180 && Math.abs(cY) <= 90 && (Math.abs(cX) > 1 || Math.abs(cY) > 1);
+      state.isWGS84 = (presetKey === 'cedval_a1' || presetKey === 'cedval_b1') ? false : isWGS;
+
+      if (state.isWGS84) {
+        state.centroidLon = cX;
+        state.centroidLat = cY;
+      } else {
+        state.centroidLat = 42.3605;
+        state.centroidLon = -71.0895;
+      }
+      document.getElementById('met-coords-label').textContent = `Lat ${state.centroidLat.toFixed(4)}, Lon ${state.centroidLon.toFixed(4)}`;
+
+      const mPerDegLat = 111320;
+      const mPerDegLon = 111320 * Math.cos(cY * Math.PI / 180);
+
+      // Project into local Cartesian meters
+      let minAllX = Infinity, maxAllX = -Infinity, minAllY = Infinity, maxAllY = -Infinity;
+      const proj = rawPolys.map(item => {
+        const ring = item.ring.map(pt => {
+          const x = state.isWGS84 ? (pt[0] - cX) * mPerDegLon : pt[0];
+          const y = state.isWGS84 ? -(pt[1] - cY) * mPerDegLat : pt[1];
+          if (x < minAllX) minAllX = x; if (x > maxAllX) maxAllX = x;
+          if (y < minAllY) minAllY = y; if (y > maxAllY) maxAllY = y;
+          return [x, y];
+        });
+        return { name: item.name, height: item.height, ring };
+      });
+
+      // Auto-scale oversized custom OSM extracts to fit cleanly inside 200x200m domain
+      const span = Math.max(maxAllX - minAllX, maxAllY - minAllY, 1);
+      const scaleFactor = (presetKey === 'custom' && span > 165) ? (150 / span) : 1.0;
+
+      let totalArea = 0, frontalArea = 0, sumH = 0, maxH = 0;
+      state.buildings = proj.map(item => {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        const scaledRing = item.ring.map(([x, y]) => {
+          const sx = x * scaleFactor, sy = y * scaleFactor;
+          if (sx < minX) minX = sx; if (sx > maxX) maxX = sx;
+          if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
+          return [sx, sy];
+        });
+        const w = Math.max(2, maxX - minX);
+        const d = Math.max(2, maxY - minY);
+        const area = ringArea(scaledRing);
+        totalArea += area;
+        frontalArea += d * item.height;
+        sumH += item.height;
+        if (item.height > maxH) maxH = item.height;
+        return {
+          name: item.name,
+          height: item.height,
+          rings: [scaledRing],
+          cx: (minX + maxX) * 0.5,
+          cy: (minY + maxY) * 0.5,
+          w, d, minX, maxX, minY, maxY, area
+        };
+      });
+
+      const domArea = state.domainX * state.domainY;
+      state.lambdaP = totalArea / domArea;
+      state.lambdaF = frontalArea / domArea;
+      state.meanH = sumH / Math.max(1, state.buildings.length);
+      state.maxH = maxH;
+      document.getElementById('bldg-count-badge').textContent = `${state.buildings.length} bldg${state.buildings.length > 1 ? 's' : ''}`;
+
+      // Default 3D porous tree canopies for OSM urban scenes (keep CEDVAL clean)
+      if (presetKey === 'mit_kendall') {
+        state.canopies = [
+          { x: -35, y: 12, w: 32, d: 22, h: 14, lad: state.canopyLAD, cd: state.canopyCd },
+          { x: 25,  y: -24, w: 28, d: 24, h: 12, lad: state.canopyLAD, cd: state.canopyCd }
+        ];
+      } else if (presetKey === 'midtown') {
+        state.canopies = [
+          { x: -30, y: 28, w: 24, d: 22, h: 13, lad: state.canopyLAD, cd: state.canopyCd },
+          { x: 30,  y: -28, w: 24, d: 22, h: 13, lad: state.canopyLAD, cd: state.canopyCd }
+        ];
+      } else {
+        state.canopies = [];
+      }
+
+      // Reset UQ & ML states on geometry switch
+      state.uqBands = null;
+      state.mlClosureEnabled = false;
+      state.mlWeights = null;
+      state.mlLosoMetrics = null;
+      state.mlTransferMetrics = null;
+      state.sensors = [];
+      state.optMitigationResult = null;
+      state.optParetoResult = null;
+      state.optSensorResult = null;
+      document.getElementById('btn-toggle-ml').textContent = 'Train & Apply ML';
+      document.getElementById('ml-compare-box').classList.add('hidden');
+      document.getElementById('ml-transfer-out').textContent = 'Cross-geom A1→B1: not run';
+      document.getElementById('profile-ci-note').classList.add('hidden');
+      document.getElementById('canopy-count-badge').textContent = `${state.canopies.length} zones`;
+
+      rebuildBuildingMeshes();
+      rebuildCanopyMeshes();
+      rebuildSensorMeshes();
+      solveEulerianFlow();
+      resetPlume();
+      updateValidation();
+    }
+
+    // =========================================================================
+    // 5. 3D EULERIAN ABL + CANOPY + HYBRID ML + MASS-CONSERVATION SOLVER
+    // =========================================================================
+    function logLawU(z) {
+      const zRef = Math.max(10, state.meanH);
+      const uStar = (state.uRef * KAPPA) / Math.log((zRef + state.z0) / state.z0);
+      return (uStar / KAPPA) * Math.log((Math.max(0.5, z) + state.z0) / state.z0);
+    }
+
+    // Ridge-regularized RBF + linear basis for Hybrid Physics + ML residual closure
+    function mlFeatures(sH, zH) {
+      const r1 = Math.exp(-((sH - 0.5) ** 2) / 0.36 - ((zH - 0.40) ** 2) / 0.16);
+      const r2 = Math.exp(-((sH - 1.0) ** 2) / 0.49 - ((zH - 0.60) ** 2) / 0.20);
+      const r3 = Math.exp(-((sH - 1.8) ** 2) / 1.00 - ((zH - 0.85) ** 2) / 0.25);
+      const r4 = Math.exp(-((sH + 0.5) ** 2) / 0.36 - ((zH - 0.50) ** 2) / 0.25);
+      const r5 = Math.exp(-((sH - 3.0) ** 2) / 1.44 - ((zH - 0.70) ** 2) / 0.30);
+      return [1.0, Math.max(-1, Math.min(4.5, sH)) / 4.5, Math.min(2.2, zH) / 2.2, r1, r2, r3, r4, r5];
+    }
+
+    function evalMLResidual(sH, zH) {
+      if (!state.mlWeights) return 0;
+      const phi = mlFeatures(sH, zH);
+      let out = 0;
+      for (let m = 0; m < phi.length; m++) out += phi[m] * state.mlWeights[m];
+      return Math.max(-0.55, Math.min(0.55, out));
+    }
+
+    function solveEulerianFlow(silent = false) {
+      const t0 = performance.now();
+      const { nx, ny, nz, dx, dy, dz, domainX, domainY } = state;
+      const halfX = domainX * 0.5, halfY = domainY * 0.5;
+      const { ux, uy } = getWindVec();
+
+      // 1. Rasterize Buildings & 3D Porous Canopies
+      solid.fill(0);
+      canopyDragField.fill(0);
+      for (let j = 0; j < ny; j++) {
+        const y = (j + 0.5) * dy - halfY;
+        for (let i = 0; i < nx; i++) {
+          const x = (i + 0.5) * dx - halfX;
+          for (let b = 0; b < state.buildings.length; b++) {
+            const bldg = state.buildings[b];
+            if (x < bldg.minX || x > bldg.maxX || y < bldg.minY || y > bldg.maxY) continue;
+            if (pointInRing(x, y, bldg.rings[0])) {
+              const kMax = Math.min(nz, Math.ceil(bldg.height / dz));
+              for (let k = 0; k < kMax; k++) solid[cellIdx(i, j, k)] = 1;
+              break;
+            }
+          }
+          for (let c = 0; c < state.canopies.length; c++) {
+            const can = state.canopies[c];
+            if (Math.abs(x - can.x) <= can.w * 0.5 && Math.abs(y - can.y) <= can.d * 0.5) {
+              const kMax = Math.min(nz, Math.ceil(can.h / dz));
+              for (let k = 0; k < kMax; k++) {
+                const idx = cellIdx(i, j, k);
+                if (solid[idx]) continue;
+                const zNorm = ((k + 0.5) * dz) / Math.max(1, can.h);
+                const crownProfile = 0.35 + 0.95 * Math.sin(Math.min(1, zNorm) * Math.PI);
+                canopyDragField[idx] += can.cd * can.lad * crownProfile;
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Initialize Logarithmic ABL Background Wind & Ambient TKE
+      const stab = STABILITY_DB[state.stability] || STABILITY_DB.D;
+      for (let k = 0; k < nz; k++) {
+        const z = (k + 0.5) * dz;
+        const uBg = logLawU(z);
+        const bgTke = 0.08 * uBg * uBg * stab.turb;
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const idx = cellIdx(i, j, k);
+            if (solid[idx]) {
+              uField[idx] = 0; vField[idx] = 0; wField[idx] = 0; tkeField[idx] = 0;
+            } else {
+              uField[idx] = uBg * ux;
+              vField[idx] = uBg * uy;
+              wField[idx] = 0;
+              tkeField[idx] = bgTke;
+            }
+          }
+        }
+      }
+
+      // 3. Röckle / QUIC-URB Empirical Wake, Upwind Stagnation & Rooftop Shear
+      for (let b = 0; b < state.buildings.length; b++) {
+        const bldg = state.buildings[b];
+        const H = bldg.height;
+        const Lr = 1.65 * H; // Downwind recirculation cavity length
+        const Lw = 4.6 * H;  // Far wake length
+        const Lf = 0.9 * H;  // Upwind stagnation zone
+        const halfL = 0.5 * (Math.abs(ux) * bldg.w + Math.abs(uy) * bldg.d);
+        const halfW = 0.5 * (Math.abs(uy) * bldg.w + Math.abs(ux) * bldg.d) + 3.0;
+
+        for (let k = 0; k < nz; k++) {
+          const z = (k + 0.5) * dz;
+          if (z > H * 1.65) continue;
+          const zH = z / H;
+          for (let j = 0; j < ny; j++) {
+            const y = (j + 0.5) * dy - halfY;
+            for (let i = 0; i < nx; i++) {
+              const idx = cellIdx(i, j, k);
+              if (solid[idx]) continue;
+              const x = (i + 0.5) * dx - halfX;
+              const dxB = x - bldg.cx, dyB = y - bldg.cy;
+              const s = dxB * ux + dyB * uy;       // streamwise coord
+              const n = -dxB * uy + dyB * ux;      // cross-stream coord
+              if (Math.abs(n) > halfW * 1.45) continue;
+
+              const lat = Math.exp(-Math.pow(n / (halfW * 1.05), 2));
+              // Downwind cavity & wake
+              if (s > halfL && s < halfL + Lw && zH < 1.25) {
+                const sd = s - halfL;
+                const vert = Math.max(0, 1 - Math.pow(zH / 1.12, 2.2));
+                if (sd < Lr && zH < 0.95) {
+                  // Recirculation reverse flow
+                  const rev = -0.38 * Math.sin((sd / Lr) * Math.PI) * vert * lat;
+                  const scale = Math.max(-0.28, 1 - 1.18 * vert * lat * (1 - sd / Lr));
+                  uField[idx] = uField[idx] * scale + rev * state.uRef * ux;
+                  vField[idx] = vField[idx] * scale + rev * state.uRef * uy;
+                  wField[idx] += 0.14 * state.uRef * (sd < Lr * 0.5 ? 1 : -1) * vert * lat;
+                  tkeField[idx] += 0.35 * state.uRef * state.uRef * vert * lat;
+                } else {
+                  // Far wake velocity deficit
+                  const deficit = 0.55 * Math.exp(-sd / (1.8 * H)) * vert * lat;
+                  uField[idx] *= (1 - deficit);
+                  vField[idx] *= (1 - deficit);
+                  tkeField[idx] += 0.18 * state.uRef * state.uRef * deficit;
+                }
+              }
+              // Upwind stagnation & displacement updraft
+              else if (s < -halfL && s > -(halfL + Lf) && zH < 1.05) {
+                const su = -(s + halfL) / Lf;
+                const decel = 0.42 * (1 - su) * (1 - 0.5 * zH) * lat;
+                uField[idx] *= (1 - decel);
+                vField[idx] *= (1 - decel);
+                wField[idx] += 0.22 * state.uRef * (1 - su) * lat;
+              }
+              // Rooftop speed-up shear layer
+              else if (Math.abs(s) <= halfL && z >= H && z <= H * 1.45) {
+                const boost = 0.16 * Math.exp(-((z - H) / (0.3 * H))) * lat;
+                uField[idx] *= (1 + boost);
+                vField[idx] *= (1 + boost);
+                tkeField[idx] += 0.15 * state.uRef * state.uRef * boost;
+              }
+            }
+          }
+        }
+      }
+
+      // 4. 3D Porous Canopy Aerodynamic Momentum Sink & Turbulence Production
+      const canopyLenScale = Math.max(dx, dy) * 0.85;
+      for (let idx = 0; idx < solid.length; idx++) {
+        const cdLad = canopyDragField[idx];
+        if (cdLad > 0 && !solid[idx]) {
+          const spd = Math.hypot(uField[idx], vField[idx], wField[idx]);
+          const dragAtten = 1 / (1 + 0.5 * cdLad * spd * canopyLenScale * 0.35);
+          uField[idx] *= dragAtten;
+          vField[idx] *= dragAtten;
+          wField[idx] *= dragAtten;
+          tkeField[idx] += 0.14 * cdLad * spd * spd;
+        }
+      }
+
+      // 4b. Hybrid Physics + ML Residual Correction (pre-projection to guarantee ∇·u = 0)
+      if (state.mlClosureEnabled && state.mlWeights && state.buildings.length > 0) {
+        const refB = state.buildings[0];
+        const Href = Math.max(10, refB.height);
+        const halfL = refB.w * 0.5;
+        const halfW = Math.max(refB.w, refB.d) * 0.85;
+        for (let k = 0; k < nz; k++) {
+          const z = (k + 0.5) * dz;
+          const zH = z / Href;
+          if (zH > 2.2) continue;
+          for (let j = 0; j < ny; j++) {
+            const y = (j + 0.5) * dy - halfY;
+            for (let i = 0; i < nx; i++) {
+              const idx = cellIdx(i, j, k);
+              if (solid[idx]) continue;
+              const x = (i + 0.5) * dx - halfX;
+              const dxB = x - refB.cx, dyB = y - refB.cy;
+              const s = dxB * ux + dyB * uy;
+              const n = -dxB * uy + dyB * ux;
+              if (Math.abs(n) > halfW * 1.4) continue;
+              const sH = (s > 0 ? s - halfL : s + halfL) / Href;
+              if (sH < -1.0 || sH > 4.5) continue;
+              const cf = Math.exp(-Math.pow(n / halfW, 2));
+              const dU = evalMLResidual(sH, zH) * state.uRef * cf;
+              uField[idx] += dU * ux;
+              vField[idx] += dU * uy;
+            }
+          }
+        }
+      }
+
+      // 5. UHI Thermal Anomaly, Canopy Evapotranspiration & Buoyancy
+      const vegFrac = state.vegPct / 100;
+      const heatFlux = (state.solar / 1000) * (1 - state.albedo) * (1 - 0.60 * vegFrac);
+      for (let k = 0; k < nz; k++) {
+        const z = (k + 0.5) * dz;
+        const zDecay = Math.exp(-z / 28);
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const idx = cellIdx(i, j, k);
+            if (solid[idx]) { tempField[idx] = 0; continue; }
+            const spd = Math.hypot(uField[idx], vField[idx]);
+            let dT = 5.8 * heatFlux * zDecay * (0.55 + 0.85 / (1 + 0.22 * spd));
+            if (canopyDragField[idx] > 0) {
+              dT *= Math.max(0.28, 1 - 0.55 * Math.min(1.2, canopyDragField[idx]));
+            }
+            tempField[idx] = dT;
+            wField[idx] += 0.05 * dT * stab.buoy;
+          }
+        }
+      }
+
+      // 6. Gauss-Seidel SOR Mass-Conservation Projection (∇·u = 0)
+      pField.fill(0);
+      const invDx2 = 1 / (dx * dx), invDy2 = 1 / (dy * dy), invDz2 = 1 / (dz * dz);
+      const denom = 2 * (invDx2 + invDy2 + invDz2);
+      const omega = 1.45;
+      const iters = 18;
+
+      for (let it = 0; it < iters; it++) {
+        for (let k = 1; k < nz - 1; k++) {
+          for (let j = 1; j < ny - 1; j++) {
+            for (let i = 1; i < nx - 1; i++) {
+              const idx = cellIdx(i, j, k);
+              if (solid[idx]) continue;
+              const div =
+                (uField[cellIdx(i + 1, j, k)] - uField[cellIdx(i - 1, j, k)]) / (2 * dx) +
+                (vField[cellIdx(i, j + 1, k)] - vField[cellIdx(i, j - 1, k)]) / (2 * dy) +
+                (wField[cellIdx(i, j, k + 1)] - wField[cellIdx(i, j, k - 1)]) / (2 * dz);
+              const lap =
+                (pField[cellIdx(i + 1, j, k)] + pField[cellIdx(i - 1, j, k)]) * invDx2 +
+                (pField[cellIdx(i, j + 1, k)] + pField[cellIdx(i, j - 1, k)]) * invDy2 +
+                (pField[cellIdx(i, j, k + 1)] + pField[cellIdx(i, j, k - 1)]) * invDz2;
+              const pNew = (lap - div) / denom;
+              pField[idx] = pField[idx] + omega * (pNew - pField[idx]);
+            }
+          }
+        }
+      }
+
+      // Apply pressure-potential gradient correction
+      for (let k = 1; k < nz - 1; k++) {
+        for (let j = 1; j < ny - 1; j++) {
+          for (let i = 1; i < nx - 1; i++) {
+            const idx = cellIdx(i, j, k);
+            if (solid[idx]) continue;
+            uField[idx] -= (pField[cellIdx(i + 1, j, k)] - pField[cellIdx(i - 1, j, k)]) / (2 * dx);
+            vField[idx] -= (pField[cellIdx(i, j + 1, k)] - pField[cellIdx(i, j - 1, k)]) / (2 * dy);
+            wField[idx] -= (pField[cellIdx(i, j, k + 1)] - pField[cellIdx(i, j, k - 1)]) / (2 * dz);
+          }
+        }
+      }
+
+      // Compute RMS ∇·u residual
+      let divSq = 0, cnt = 0;
+      for (let k = 1; k < nz - 1; k++) {
+        for (let j = 1; j < ny - 1; j++) {
+          for (let i = 1; i < nx - 1; i++) {
+            const idx = cellIdx(i, j, k);
+            if (solid[idx]) continue;
+            const d =
+              (uField[cellIdx(i + 1, j, k)] - uField[cellIdx(i - 1, j, k)]) / (2 * dx) +
+              (vField[cellIdx(i, j + 1, k)] - vField[cellIdx(i, j - 1, k)]) / (2 * dy) +
+              (wField[cellIdx(i, j, k + 1)] - wField[cellIdx(i, j, k - 1)]) / (2 * dz);
+            divSq += d * d;
+            cnt++;
+          }
+        }
+      }
+      state.divRMS = cnt > 0 ? Math.sqrt(divSq / cnt) : 0;
+      state.solveTimeMs = performance.now() - t0;
+
+      if (!silent) {
+        document.getElementById('tel-grid').textContent = `${nx}×${ny}×${nz}`;
+        document.getElementById('tel-domain').textContent = `${state.domainX}×${state.domainY}×${state.domainZ}m`;
+        document.getElementById('tel-lp').textContent = state.lambdaP.toFixed(3);
+        document.getElementById('tel-hmean').textContent = `${state.meanH.toFixed(1)} m`;
+        document.getElementById('tel-div').textContent = state.divRMS.toExponential(2);
+        document.getElementById('tel-time').textContent = `${state.solveTimeMs.toFixed(0)} ms`;
+
+        rebuildStreamlines();
+        updateSliceMesh();
+      }
+    }
+
+    // =========================================================================
+    // 6. WIND-TUNNEL VALIDATION SUITE (CHANG & HANNA 2004 METRICS)
+    // =========================================================================
+    function updateValidation() {
+      const benchKey = (state.presetKey === 'cedval_b1') ? 'cedval_b1' : 'cedval_a1';
+      const bench = BENCHMARK_PROFILES[benchKey];
+      const isBench = state.presetKey === 'cedval_a1' || state.presetKey === 'cedval_b1';
+
+      document.getElementById('val-bench-name').textContent = isBench ? bench.label : `${state.presetKey.toUpperCase()} (Ref: CEDVAL A1-1)`;
+      const badge = document.getElementById('val-active-badge');
+      badge.textContent = isBench ? 'BENCHMARK' : 'EXPLORATORY';
+      badge.className = isBench
+        ? 'text-[9px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+        : 'text-[9px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40';
+
+      const H = 25.0;
+      const { ux, uy } = getWindVec();
+      const samples = [];
+
+      for (const xh of STATIONS_XH) {
+        const stKey = xh.toFixed(1);
+        const obsArr = bench.profiles[stKey];
+        if (!obsArr) continue;
+        const wx = xh * H + (xh > 0 ? 10 : -10);
+        for (let m = 0; m < PROFILE_ZH.length; m++) {
+          const zh = PROFILE_ZH[m];
+          const wz = zh * H;
+          const u = sampleField(uField, wx, 0, wz);
+          const v = sampleField(vField, wx, 0, wz);
+          const pred = (u * ux + v * uy) / Math.max(0.1, state.uRef);
+          samples.push({ xh, zh, obs: obsArr[m], pred });
+        }
+      }
+      state.valSamples = samples;
+
+      // Chang & Hanna (2004) metrics
+      const n = samples.length || 1;
+      let fac2Cnt = 0, sumObs = 0, sumPred = 0, sumSqErr = 0;
+      for (const s of samples) {
+        sumObs += s.obs;
+        sumPred += s.pred;
+        sumSqErr += (s.pred - s.obs) ** 2;
+        if (Math.abs(s.obs) < 0.08) {
+          if (Math.abs(s.pred - s.obs) < 0.15) fac2Cnt++;
+        } else {
+          const ratio = s.pred / s.obs;
+          if (ratio >= 0.5 && ratio <= 2.0) fac2Cnt++;
+        }
+      }
+      const meanObs = sumObs / n;
+      const meanPred = sumPred / n;
+      const rmse = Math.sqrt(sumSqErr / n);
+      const fb = (meanObs - meanPred) / (0.5 * (Math.abs(meanObs) + Math.abs(meanPred)) + 1e-6);
+      const nmse = (sumSqErr / n) / (Math.abs(meanObs * meanPred) + 0.05);
+
+      let num = 0, denO = 0, denP = 0;
+      for (const s of samples) {
+        const dO = s.obs - meanObs, dP = s.pred - meanPred;
+        num += dO * dP; denO += dO * dO; denP += dP * dP;
+      }
+      const r = num / (Math.sqrt(denO * denP) + 1e-9);
+      const fac2 = fac2Cnt / n;
+
+      state.valMetrics = { fac2, rmse, nmse, fb, r };
+
+      document.getElementById('met-fac2').textContent = fac2.toFixed(2);
+      document.getElementById('met-fb').textContent = Math.abs(fb).toFixed(2);
+      document.getElementById('met-rmse').textContent = rmse.toFixed(3);
+      document.getElementById('met-nmse').textContent = nmse.toFixed(2);
+      document.getElementById('met-r').textContent = r.toFixed(3);
+
+      document.getElementById('badge-fac2').className = `text-[7px] mt-0.5 ${fac2 >= 0.5 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('badge-fb').className = `text-[7px] mt-0.5 ${Math.abs(fb) <= 0.3 ? 'text-emerald-400' : 'text-amber-400'}`;
+      document.getElementById('badge-nmse').className = `text-[7px] mt-0.5 ${nmse <= 1.5 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      drawScatterChart();
+      drawProfileChart();
+      updateLatexPreview();
+    }
+
+    function drawScatterChart() {
+      const canvas = document.getElementById('chart-scatter');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const padL = 34, padR = 14, padT = 12, padB = 24;
+      const pW = W - padL - padR, pH = H - padT - padB;
+      const minV = -0.35, maxV = 1.35;
+      const toX = v => padL + ((v - minV) / (maxV - minV)) * pW;
+      const toY = v => padT + pH - ((v - minV) / (maxV - minV)) * pH;
+
+      // Shaded FAC2 cone (for positive quadrant)
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.11)';
+      ctx.beginPath();
+      ctx.moveTo(toX(0), toY(0));
+      ctx.lineTo(toX(maxV), toY(Math.min(maxV, maxV * 2)));
+      ctx.lineTo(toX(maxV), toY(maxV * 0.5));
+      ctx.closePath();
+      ctx.fill();
+
+      // 1:1 diagonal
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(toX(minV), toY(minV));
+      ctx.lineTo(toX(maxV), toY(maxV));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Zero axes
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.8)';
+      ctx.beginPath();
+      ctx.moveTo(padL, toY(0)); ctx.lineTo(W - padR, toY(0));
+      ctx.moveTo(toX(0), padT); ctx.lineTo(toX(0), H - padB);
+      ctx.stroke();
+
+      // Data points
+      for (const s of state.valSamples) {
+        const x = Math.max(padL, Math.min(W - padR, toX(s.obs)));
+        const y = Math.max(padT, Math.min(H - padB, toY(s.pred)));
+        ctx.fillStyle = state.mlClosureEnabled ? '#a78bfa' : '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(x, y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillText('Obs U/Uref', W * 0.5 - 24, H - 6);
+      ctx.fillText('Pred', 4, padT + 8);
+    }
+
+    function drawProfileChart() {
+      const canvas = document.getElementById('chart-profile');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const padL = 36, padR = 16, padT = 14, padB = 22;
+      const pW = W - padL - padR, pH = H - padT - padB;
+      const minU = -0.35, maxU = 1.35, maxZ = 2.05;
+      const toX = u => padL + ((u - minU) / (maxU - minU)) * pW;
+      const toY = z => padT + pH - (z / maxZ) * pH;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+      ctx.lineWidth = 1;
+      [0, 0.5, 1.0].forEach(u => {
+        ctx.beginPath(); ctx.moveTo(toX(u), padT); ctx.lineTo(toX(u), H - padB); ctx.stroke();
+      });
+      // Rooftop z/H = 1.0 line
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(padL, toY(1.0)); ctx.lineTo(W - padR, toY(1.0)); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const stVal = parseFloat(state.selectedStation);
+      const pts = state.valSamples.filter(s => Math.abs(s.xh - stVal) < 0.01);
+
+      // 95% Monte Carlo Confidence Band (if UQ has been run)
+      const stKey = stVal.toFixed(1);
+      if (state.uqBands && state.uqBands[stKey]) {
+        const band = state.uqBands[stKey];
+        ctx.fillStyle = 'rgba(139, 92, 246, 0.25)';
+        ctx.beginPath();
+        band.forEach((b, idx) => {
+          const x = Math.max(padL, Math.min(W - padR, toX(b.p025)));
+          const y = toY(b.zh);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        for (let idx = band.length - 1; idx >= 0; idx--) {
+          const b = band[idx];
+          const x = Math.max(padL, Math.min(W - padR, toX(b.p975)));
+          ctx.lineTo(x, toY(b.zh));
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Predicted curve
+      if (pts.length > 0) {
+        ctx.strokeStyle = state.mlClosureEnabled ? '#a78bfa' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          const x = Math.max(padL, Math.min(W - padR, toX(p.pred)));
+          const y = toY(p.zh);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Observed wind-tunnel markers (amber circles)
+        ctx.fillStyle = '#fbbf24';
+        for (const p of pts) {
+          const x = Math.max(padL, Math.min(W - padR, toX(p.obs)));
+          const y = toY(p.zh);
+          ctx.beginPath();
+          ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Labels
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillText('z/H=1', 4, toY(1.0) + 3);
+      ctx.fillText('0.0', toX(0) - 8, H - 6);
+      ctx.fillText('1.0', toX(1) - 8, H - 6);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText('● Obs', W - 82, padT + 8);
+      ctx.fillStyle = state.mlClosureEnabled ? '#a78bfa' : '#38bdf8';
+      ctx.fillText('— Sim', W - 40, padT + 8);
+    }
+
+    // =========================================================================
+    // 7. THREE.JS SCENE, STREAMLINES, LAGRANGIAN PLUME & CUT-PLANE
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let buildingGroup, canopyGroup, sensorGroup, mastGroup, streamlineLines, particlePoints, sliceMesh, groundMesh, probeMarker;
+    const NUM_PARTICLES = 2500;
+    let partPos, partAge;
+
+    function initThree() {
+      const container = document.getElementById('three-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x020617);
+      scene.fog = new THREE.FogExp2(0x020617, 0.0022);
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 1200);
+      camera.position.set(145, 115, 165);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls with safe fallback if CDN script didn't attach
+      if (typeof THREE.OrbitControls === 'function') {
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
+        controls.maxPolarAngle = Math.PI * 0.485;
+        controls.minDistance = 40;
+        controls.maxDistance = 420;
+        controls.target.set(0, 14, 0);
+      } else {
+        controls = createFallbackControls(camera, renderer.domElement);
+      }
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0x94a3b8, 0.72));
+      const dirLight = new THREE.DirectionalLight(0xf8fafc, 0.95);
+      dirLight.position.set(110, 180, 90);
+      scene.add(dirLight);
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+      rimLight.position.set(-120, 80, -100);
+      scene.add(rimLight);
+
+      // Ground plane & scientific grid
+      const groundGeo = new THREE.PlaneGeometry(state.domainX, state.domainY);
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.08 });
+      groundMesh = new THREE.Mesh(groundGeo, groundMat);
+      groundMesh.rotation.x = -Math.PI / 2;
+      scene.add(groundMesh);
+
+      const grid = new THREE.GridHelper(state.domainX, 20, 0x334155, 0x1e293b);
+      grid.position.y = 0.06;
+      scene.add(grid);
+
+      buildingGroup = new THREE.Group();
+      scene.add(buildingGroup);
+
+      canopyGroup = new THREE.Group();
+      scene.add(canopyGroup);
+
+      sensorGroup = new THREE.Group();
+      scene.add(sensorGroup);
+
+      mastGroup = new THREE.Group();
+      scene.add(mastGroup);
+      buildSensorMasts();
+
+      // Virtual Probe Marker
+      probeMarker = new THREE.Mesh(
+        new THREE.SphereGeometry(2.0, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+      );
+      probeMarker.visible = false;
+      scene.add(probeMarker);
+
+      // Lagrangian Plume Points
+      partPos = new Float32Array(NUM_PARTICLES * 3);
+      partAge = new Float32Array(NUM_PARTICLES);
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
+      const pMat = new THREE.PointsMaterial({
+        color: 0x38bdf8,
+        size: 2.1,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      particlePoints = new THREE.Points(pGeo, pMat);
+      scene.add(particlePoints);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function createFallbackControls(cam, dom) {
+      let dragging = false, lx = 0, ly = 0, theta = 0.75, phi = 1.05, radius = 235;
+      const target = new THREE.Vector3(0, 14, 0);
+      const update = () => {
+        cam.position.set(
+          target.x + radius * Math.sin(phi) * Math.sin(theta),
+          target.y + radius * Math.cos(phi),
+          target.z + radius * Math.sin(phi) * Math.cos(theta)
+        );
+        cam.lookAt(target);
+      };
+      dom.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+      window.addEventListener('pointerup', () => { dragging = false; });
+      dom.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        theta -= (e.clientX - lx) * 0.006;
+        phi = Math.max(0.2, Math.min(1.48, phi - (e.clientY - ly) * 0.006));
+        lx = e.clientX; ly = e.clientY;
+      });
+      dom.addEventListener('wheel', e => {
+        radius = Math.max(50, Math.min(400, radius + e.deltaY * 0.15));
+      }, { passive: true });
+      update();
+      return { update, target };
+    }
+
+    function buildSensorMasts() {
+      const H = 25.0;
+      const poleMat = new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.75 });
+      const dotGeo = new THREE.SphereGeometry(0.9, 8, 8);
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+      for (const xh of STATIONS_XH) {
+        const wx = xh * H + (xh > 0 ? 10 : -10);
+        const pts = [new THREE.Vector3(wx, 0, 0), new THREE.Vector3(wx, H * 2.0, 0)];
+        mastGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), poleMat));
+        for (const zh of PROFILE_ZH) {
+          const dot = new THREE.Mesh(dotGeo, dotMat);
+          dot.position.set(wx, zh * H, 0);
+          mastGroup.add(dot);
+        }
+      }
+      mastGroup.visible = state.showMasts;
+    }
+
+    function rebuildBuildingMeshes() {
+      if (!buildingGroup) return;
+      while (buildingGroup.children.length > 0) buildingGroup.remove(buildingGroup.children[0]);
+
+      const bMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.65,
+        metalness: 0.2
+      });
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 });
+
+      for (const b of state.buildings) {
+        const ring = b.rings[0];
+        if (!ring || ring.length < 3) continue;
+        const shape = new THREE.Shape();
+        shape.moveTo(ring[0][0], -ring[0][1]);
+        for (let i = 1; i < ring.length; i++) shape.lineTo(ring[i][0], -ring[i][1]);
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, bMat);
+        mesh.userData = { buildingName: b.name, height: b.height };
+        buildingGroup.add(mesh);
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+      }
+    }
+
+    function rebuildCanopyMeshes() {
+      if (!canopyGroup) return;
+      while (canopyGroup.children.length > 0) canopyGroup.remove(canopyGroup.children[0]);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x064e3b,
+        emissiveIntensity: 0.35,
+        roughness: 0.85,
+        transparent: true,
+        opacity: 0.42
+      });
+      const wireMat = new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.6 });
+      for (const c of state.canopies) {
+        const geo = new THREE.BoxGeometry(c.w, c.h, c.d);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(c.x, c.h * 0.5, c.y);
+        canopyGroup.add(mesh);
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), wireMat));
+      }
+      canopyGroup.visible = state.showCanopies;
+      document.getElementById('canopy-count-badge').textContent = `${state.canopies.length} zones`;
+    }
+
+    function rebuildSensorMeshes() {
+      if (!sensorGroup) return;
+      while (sensorGroup.children.length > 0) sensorGroup.remove(sensorGroup.children[0]);
+      const poleMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+      const headMat = new THREE.MeshStandardMaterial({
+        color: 0x22d3ee,
+        emissive: 0x0891b2,
+        emissiveIntensity: 0.85,
+        roughness: 0.25
+      });
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide
+      });
+      const ringEdgeMat = new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.65 });
+
+      for (const s of state.sensors) {
+        const poleGeo = new THREE.CylinderGeometry(0.45, 0.45, s.z, 8);
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(s.x, s.z * 0.5, s.y);
+        sensorGroup.add(pole);
+
+        const head = new THREE.Mesh(new THREE.OctahedronGeometry(2.1, 0), headMat);
+        head.position.set(s.x, s.z + 1.2, s.y);
+        sensorGroup.add(head);
+
+        const rad = s.radius || state.optSensorRadius;
+        const disk = new THREE.Mesh(new THREE.RingGeometry(rad * 0.86, rad, 32), ringMat);
+        disk.rotation.x = -Math.PI / 2;
+        disk.position.set(s.x, 0.25, s.y);
+        sensorGroup.add(disk);
+
+        const circlePts = [];
+        for (let a = 0; a <= 32; a++) {
+          const th = (a / 32) * Math.PI * 2;
+          circlePts.push(new THREE.Vector3(s.x + Math.cos(th) * rad, 0.3, s.y + Math.sin(th) * rad));
+        }
+        sensorGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(circlePts), ringEdgeMat));
+      }
+      sensorGroup.visible = state.showSensors;
+    }
+
+    function rebuildStreamlines() {
+      if (streamlineLines) {
+        scene.remove(streamlineLines);
+        streamlineLines.geometry.dispose();
+      }
+      const { ux, uy } = getWindVec();
+      const positions = [];
+      const colors = [];
+      const halfX = state.domainX * 0.5, halfY = state.domainY * 0.5;
+      const seeds = 9;
+      const zs = [6, 18, 34];
+
+      for (const z0 of zs) {
+        for (let s = 0; s < seeds; s++) {
+          const offset = ((s / (seeds - 1)) - 0.5) * 145;
+          let x = -ux * 88 - uy * offset;
+          let y = -uy * 88 + ux * offset;
+          let z = z0;
+
+          for (let step = 0; step < 44; step++) {
+            const u = sampleField(uField, x, y, z);
+            const v = sampleField(vField, x, y, z);
+            const w = sampleField(wField, x, y, z);
+            const spd = Math.hypot(u, v, w);
+            if (spd < 0.08) break;
+            const dt = 3.8 / Math.max(1.5, spd);
+            const nx = x + u * dt, ny = y + v * dt, nz = Math.max(1.5, Math.min(state.domainZ - 2, z + w * dt));
+            if (Math.abs(nx) > halfX || Math.abs(ny) > halfY) break;
+
+            positions.push(x, z, y, nx, nz, ny);
+            const t = Math.min(1, spd / (state.uRef * 1.25));
+            const r = 0.12 + 0.78 * t * t;
+            const g = 0.45 + 0.45 * t;
+            const b = 0.95 - 0.35 * t;
+            colors.push(r, g, b, r, g, b);
+            x = nx; y = ny; z = nz;
+          }
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.65 });
+      streamlineLines = new THREE.LineSegments(geo, mat);
+      streamlineLines.visible = state.showStreamlines;
+      scene.add(streamlineLines);
+    }
+
+    function sampleColor(t, mode) {
+      t = Math.max(0, Math.min(1, t));
+      if (mode === 'lawson') {
+        const cls = Math.min(4, Math.floor(t * 5));
+        const pal = [[16, 185, 129], [56, 189, 248], [245, 158, 11], [249, 115, 22], [244, 63, 94]];
+        return pal[cls];
+      }
+      if (mode === 'speed') {
+        return [Math.round(15 + 195 * t * t), Math.round(55 + 185 * t), Math.round(125 + 125 * t)];
+      }
+      if (mode === 'temp') {
+        return [Math.round(30 + 220 * t), Math.round(120 + 80 * Math.sin(t * Math.PI)), Math.round(180 * (1 - t))];
+      }
+      return [Math.round(25 + 225 * Math.pow(t, 0.7)), Math.round(20 + 180 * t * t), Math.round(90 + 100 * (1 - t))];
+    }
+
+    function updateSliceMesh() {
+      if (sliceMesh) {
+        scene.remove(sliceMesh);
+        sliceMesh.geometry.dispose();
+        if (sliceMesh.material.map) sliceMesh.material.map.dispose();
+        sliceMesh.material.dispose();
+      }
+      const { nx, ny, nz, domainX, domainY, domainZ } = state;
+      const isHoriz = state.planeAxis === 'horizontal';
+      const wCells = nx;
+      const hCells = isHoriz ? ny : nz;
+      const data = new Uint8Array(wCells * hCells * 4);
+      const maxVal = state.scalarField === 'lawson' ? 5.0
+        : (state.scalarField === 'speed' ? state.uRef * 1.4 : (state.scalarField === 'temp' ? 5.5 : 35));
+
+      if (isHoriz) {
+        const k = Math.min(nz - 1, Math.max(0, Math.floor((state.slicePosPct / 100) * nz)));
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const idx = cellIdx(i, j, k);
+            const p = (i + (ny - 1 - j) * nx) * 4;
+            if (solid[idx]) { data[p] = 15; data[p + 1] = 23; data[p + 2] = 42; data[p + 3] = 35; continue; }
+            const val = state.scalarField === 'lawson' ? (lawsonField[i + nx * j] + 0.5)
+              : (state.scalarField === 'speed' ? Math.hypot(uField[idx], vField[idx], wField[idx])
+                : (state.scalarField === 'temp' ? tempField[idx] : concField[idx]));
+            const [r, g, b] = sampleColor(val / maxVal, state.scalarField);
+            data[p] = r; data[p + 1] = g; data[p + 2] = b; data[p + 3] = 185;
+          }
+        }
+        const tex = new THREE.DataTexture(data, wCells, hCells, THREE.RGBAFormat);
+        tex.needsUpdate = true;
+        tex.magFilter = THREE.LinearFilter;
+        const geo = new THREE.PlaneGeometry(domainX, domainY);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+        sliceMesh = new THREE.Mesh(geo, mat);
+        sliceMesh.rotation.x = -Math.PI / 2;
+        sliceMesh.position.y = (k + 0.5) * state.dz;
+      } else {
+        const j = Math.min(ny - 1, Math.max(0, Math.floor((state.slicePosPct / 100) * ny)));
+        for (let k = 0; k < nz; k++) {
+          for (let i = 0; i < nx; i++) {
+            const idx = cellIdx(i, j, k);
+            const p = (i + k * nx) * 4;
+            if (solid[idx]) { data[p] = 15; data[p + 1] = 23; data[p + 2] = 42; data[p + 3] = 45; continue; }
+            const val = state.scalarField === 'speed' ? Math.hypot(uField[idx], vField[idx], wField[idx])
+              : (state.scalarField === 'temp' ? tempField[idx] : concField[idx]);
+            const [r, g, b] = sampleColor(val / maxVal, state.scalarField);
+            data[p] = r; data[p + 1] = g; data[p + 2] = b; data[p + 3] = 190;
+          }
+        }
+        const tex = new THREE.DataTexture(data, wCells, hCells, THREE.RGBAFormat);
+        tex.needsUpdate = true;
+        tex.magFilter = THREE.LinearFilter;
+        const geo = new THREE.PlaneGeometry(domainX, domainZ);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+        sliceMesh = new THREE.Mesh(geo, mat);
+        sliceMesh.position.set(0, domainZ * 0.5, (j + 0.5) * state.dy - domainY * 0.5);
+      }
+
+      sliceMesh.visible = state.showSlice;
+      scene.add(sliceMesh);
+    }
+
+    function spawnParticle(idx) {
+      const { ux, uy } = getWindVec();
+      const sx = -ux * 72 + (Math.random() - 0.5) * 14;
+      const sy = -uy * 72 + (Math.random() - 0.5) * 26;
+      const sz = 4 + Math.random() * 14;
+      partPos[idx * 3] = sx;
+      partPos[idx * 3 + 1] = sz;
+      partPos[idx * 3 + 2] = sy;
+      partAge[idx] = Math.random() * 20;
+    }
+
+    function resetPlume() {
+      concField.fill(0);
+      concAccum.fill(0);
+      for (let i = 0; i < NUM_PARTICLES; i++) spawnParticle(i);
+      if (particlePoints) particlePoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    function stepParticles(dt) {
+      const { nx, ny, nz, dx, dy, dz, domainX, domainY, domainZ } = state;
+      const halfX = domainX * 0.5, halfY = domainY * 0.5;
+      const stab = STABILITY_DB[state.stability] || STABILITY_DB.D;
+      concAccum.fill(0);
+
+      for (let p = 0; p < NUM_PARTICLES; p++) {
+        let wx = partPos[p * 3];
+        let wz = partPos[p * 3 + 1];
+        let wy = partPos[p * 3 + 2];
+        const u = sampleField(uField, wx, wy, wz);
+        const v = sampleField(vField, wx, wy, wz);
+        const w = sampleField(wField, wx, wy, wz);
+        const tke = sampleField(tkeField, wx, wy, wz);
+        const sigma = Math.sqrt(Math.max(0.05, tke)) * 0.45 * stab.turb;
+
+        wx += (u + (Math.random() - 0.5) * 2 * sigma) * dt;
+        wy += (v + (Math.random() - 0.5) * 2 * sigma) * dt;
+        wz += (w + (Math.random() - 0.5) * 1.6 * sigma) * dt;
+        if (wz < 1.2) wz = 1.2 + Math.random() * 1.5;
+
+        partAge[p] += dt;
+        if (Math.abs(wx) > halfX || Math.abs(wy) > halfY || wz > domainZ - 1 || partAge[p] > 55) {
+          spawnParticle(p);
+          continue;
+        }
+        partPos[p * 3] = wx;
+        partPos[p * 3 + 1] = wz;
+        partPos[p * 3 + 2] = wy;
+
+        const ci = Math.floor((wx + halfX) / dx);
+        const cj = Math.floor((wy + halfY) / dy);
+        const ck = Math.floor(wz / dz);
+        if (ci >= 0 && ci < nx && cj >= 0 && cj < ny && ck >= 0 && ck < nz) {
+          concAccum[cellIdx(ci, cj, ck)] += 2.2;
+        }
+      }
+
+      for (let i = 0; i < concField.length; i++) {
+        concField[i] = concField[i] * 0.90 + concAccum[i] * 0.10;
+      }
+      particlePoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 8. HYBRID PHYSICS + ML RESIDUAL CLOSURE (RIDGE-RBF + 5-FOLD LOSO CV)
+    // =========================================================================
+    function solveLinearSystem(A, b) {
+      const n = b.length;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let i = 0; i < n; i++) {
+        let maxRow = i;
+        for (let r = i + 1; r < n; r++) {
+          if (Math.abs(M[r][i]) > Math.abs(M[maxRow][i])) maxRow = r;
+        }
+        [M[i], M[maxRow]] = [M[maxRow], M[i]];
+        const piv = M[i][i] || 1e-9;
+        for (let c = i; c <= n; c++) M[i][c] /= piv;
+        for (let r = 0; r < n; r++) {
+          if (r === i) continue;
+          const f = M[r][i];
+          for (let c = i; c <= n; c++) M[r][c] -= f * M[i][c];
+        }
+      }
+      return M.map(row => row[n]);
+    }
+
+    function fitRidgeWeights(samples, lambda = 0.12) {
+      const pDim = mlFeatures(0, 0).length;
+      const XtX = Array.from({ length: pDim }, () => new Array(pDim).fill(0));
+      const Xty = new Array(pDim).fill(0);
+      for (const s of samples) {
+        const phi = mlFeatures(s.xh, s.zh);
+        const y = s.obs - s.pred;
+        for (let i = 0; i < pDim; i++) {
+          Xty[i] += phi[i] * y;
+          for (let j = 0; j < pDim; j++) XtX[i][j] += phi[i] * phi[j];
+        }
+      }
+      for (let i = 0; i < pDim; i++) XtX[i][i] += lambda;
+      return solveLinearSystem(XtX, Xty);
+    }
+
+    function evalWeightsOnPoint(weights, sH, zH) {
+      const phi = mlFeatures(sH, zH);
+      let out = 0;
+      for (let m = 0; m < phi.length; m++) out += phi[m] * weights[m];
+      return Math.max(-0.55, Math.min(0.55, out));
+    }
+
+    function computeValidationMetrics(samples) {
+      const n = samples.length || 1;
+      let fac2Cnt = 0, sumObs = 0, sumPred = 0, sumSqErr = 0;
+      for (const s of samples) {
+        sumObs += s.obs;
+        sumPred += s.pred;
+        sumSqErr += (s.pred - s.obs) ** 2;
+        if (Math.abs(s.obs) < 0.08) {
+          if (Math.abs(s.pred - s.obs) < 0.15) fac2Cnt++;
+        } else {
+          const ratio = s.pred / s.obs;
+          if (ratio >= 0.5 && ratio <= 2.0) fac2Cnt++;
+        }
+      }
+      const meanObs = sumObs / n;
+      const meanPred = sumPred / n;
+      const rmse = Math.sqrt(sumSqErr / n);
+      const fb = (meanObs - meanPred) / (0.5 * (Math.abs(meanObs) + Math.abs(meanPred)) + 1e-6);
+      const nmse = (sumSqErr / n) / (Math.abs(meanObs * meanPred) + 0.05);
+      let num = 0, denO = 0, denP = 0;
+      for (const s of samples) {
+        const dO = s.obs - meanObs, dP = s.pred - meanPred;
+        num += dO * dP; denO += dO * dO; denP += dP * dP;
+      }
+      const r = num / (Math.sqrt(denO * denP) + 1e-9);
+      return { fac2: fac2Cnt / n, rmse, nmse, fb, r };
+    }
+
+    function toggleMLClosure() {
+      const btn = document.getElementById('btn-toggle-ml');
+      const cmpBox = document.getElementById('ml-compare-box');
+
+      if (state.mlClosureEnabled) {
+        state.mlClosureEnabled = false;
+        btn.textContent = 'Train & Apply ML';
+        cmpBox.classList.add('hidden');
+        solveEulerianFlow();
+        updateValidation();
+        showToast('Hybrid ML closure disabled (pure physics ROM)');
+        return;
+      }
+
+      // 1. Capture baseline physics-only predictions & metrics
+      state.mlClosureEnabled = false;
+      solveEulerianFlow(true);
+      updateValidation();
+      const baseSamples = state.valSamples.map(s => ({ ...s }));
+      const base = { ...state.valMetrics };
+      state.mlBaselineMetrics = base;
+
+      // 2. Honest 5-Fold Leave-One-Station-Out (LOSO) Cross-Validation
+      const losoPreds = [];
+      for (const holdXh of STATIONS_XH) {
+        const trainSet = baseSamples.filter(s => Math.abs(s.xh - holdXh) > 0.01);
+        const testSet = baseSamples.filter(s => Math.abs(s.xh - holdXh) <= 0.01);
+        const foldW = fitRidgeWeights(trainSet, 0.14);
+        for (const t of testSet) {
+          const dU = evalWeightsOnPoint(foldW, t.xh, t.zh);
+          losoPreds.push({ xh: t.xh, zh: t.zh, obs: t.obs, pred: t.pred + dU });
+        }
+      }
+      const loso = computeValidationMetrics(losoPreds);
+      state.mlLosoMetrics = loso;
+
+      // 3. Fit full model on all stations & inject prior to ∇·u = 0 projection
+      state.mlWeights = fitRidgeWeights(baseSamples, 0.12);
+      state.mlClosureEnabled = true;
+      solveEulerianFlow();
+      updateValidation();
+      const after = state.valMetrics;
+
+      btn.textContent = 'Disable ML Closure';
+      cmpBox.classList.remove('hidden');
+      document.getElementById('ml-rmse-diff').textContent = `${base.rmse.toFixed(3)}→${after.rmse.toFixed(3)}`;
+      document.getElementById('ml-cv-rmse').textContent = `${base.rmse.toFixed(3)}→${loso.rmse.toFixed(3)}`;
+      document.getElementById('ml-cv-fac2').textContent = `${base.fac2.toFixed(2)}→${loso.fac2.toFixed(2)}`;
+      updateLatexPreview();
+      showToast(`Hybrid ML + LOSO CV: Out-of-sample RMSE ${base.rmse.toFixed(3)} → ${loso.rmse.toFixed(3)}`);
+    }
+
+    function runCrossGeomTransfer() {
+      // Save current state to restore cleanly after blind A1-1 -> B1-1 transfer test
+      const origPreset = state.presetKey;
+      const origBldgs = state.buildings;
+      const origCanopies = state.canopies;
+      const origML = state.mlClosureEnabled;
+      const origW = state.mlWeights;
+
+      // 1. Train strictly on CEDVAL A1-1
+      state.mlClosureEnabled = false;
+      loadGeoJSON(PRESET_GEOJSONS.cedval_a1, 'cedval_a1');
+      const a1Samples = state.valSamples.map(s => ({ ...s }));
+      const a1Weights = fitRidgeWeights(a1Samples, 0.14);
+
+      // 2. Test blindly on CEDVAL B1-1 (3x3 array)
+      loadGeoJSON(PRESET_GEOJSONS.cedval_b1, 'cedval_b1');
+      const b1Base = { ...state.valMetrics };
+      state.mlWeights = a1Weights;
+      state.mlClosureEnabled = true;
+      solveEulerianFlow(true);
+      updateValidation();
+      const b1Transfer = { ...state.valMetrics };
+
+      // 3. Restore original scene & ML state
+      state.presetKey = origPreset;
+      state.buildings = origBldgs;
+      state.canopies = origCanopies;
+      state.mlWeights = origW;
+      state.mlClosureEnabled = origML;
+      state.mlTransferMetrics = { baseRmse: b1Base.rmse, transferRmse: b1Transfer.rmse, baseFac2: b1Base.fac2, transferFac2: b1Transfer.fac2 };
+
+      rebuildBuildingMeshes();
+      rebuildCanopyMeshes();
+      solveEulerianFlow();
+      updateValidation();
+
+      document.getElementById('ml-transfer-out').textContent =
+        `A1→B1 RMSE: ${b1Base.rmse.toFixed(3)}→${b1Transfer.rmse.toFixed(3)} (FAC2 ${b1Transfer.fac2.toFixed(2)})`;
+      updateLatexPreview();
+      showToast(`Cross-Geom Transfer A1→B1: RMSE ${b1Base.rmse.toFixed(3)} → ${b1Transfer.rmse.toFixed(3)}`);
+    }
+
+    // =========================================================================
+    // 9. MONTE CARLO ENSEMBLE UQ (N=36) & TORNADO SENSITIVITY ANALYSIS
+    // =========================================================================
+    async function runEnsembleUQ() {
+      const btn = document.getElementById('btn-run-uq');
+      btn.disabled = true;
+      btn.textContent = 'Running 36x...';
+      const t0 = performance.now();
+
+      const nom = { uRef: state.uRef, windDir: state.windDir, z0: state.z0, albedo: state.albedo };
+      const N = 36;
+      const H = 25.0;
+
+      // Latin-Hypercube stratified permutations for 4 uncertain parameters
+      const makeLHS = () => {
+        const arr = Array.from({ length: N }, (_, i) => (i + Math.random()) / N);
+        for (let i = N - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      };
+      const lhsU = makeLHS(), lhsD = makeLHS(), lhsZ = makeLHS(), lhsA = makeLHS();
+
+      // Collect ensemble profiles across all stations & heights
+      const ens = {};
+      for (const xh of STATIONS_XH) {
+        ens[xh.toFixed(1)] = PROFILE_ZH.map(() => []);
+      }
+
+      for (let m = 0; m < N; m++) {
+        state.uRef = Math.max(1.0, nom.uRef * (0.85 + 0.30 * lhsU[m]));
+        state.windDir = (nom.windDir + (lhsD[m] * 24 - 12) + 360) % 360;
+        state.z0 = Math.max(0.03, nom.z0 * (0.65 + 0.70 * lhsZ[m]));
+        state.albedo = Math.max(0.05, Math.min(0.75, nom.albedo + (lhsA[m] * 0.16 - 0.08)));
+
+        solveEulerianFlow(true);
+        const { ux, uy } = getWindVec();
+        for (const xh of STATIONS_XH) {
+          const stKey = xh.toFixed(1);
+          const wx = xh * H + (xh > 0 ? 10 : -10);
+          for (let k = 0; k < PROFILE_ZH.length; k++) {
+            const wz = PROFILE_ZH[k] * H;
+            const u = sampleField(uField, wx, 0, wz);
+            const v = sampleField(vField, wx, 0, wz);
+            ens[stKey][k].push((u * ux + v * uy) / Math.max(0.1, nom.uRef));
+          }
+        }
+        if (m % 6 === 5) await new Promise(r => setTimeout(r, 0));
+      }
+
+      // Compute 95% confidence bands (2.5th to 97.5th percentile)
+      const bands = {};
+      let sumWidth = 0, wCnt = 0;
+      for (const xh of STATIONS_XH) {
+        const stKey = xh.toFixed(1);
+        bands[stKey] = PROFILE_ZH.map((zh, k) => {
+          const sorted = ens[stKey][k].slice().sort((a, b) => a - b);
+          const p025 = sorted[Math.max(0, Math.floor(0.025 * (N - 1)))];
+          const p975 = sorted[Math.min(N - 1, Math.ceil(0.975 * (N - 1)))];
+          sumWidth += (p975 - p025);
+          wCnt++;
+          return { zh, p025, p975 };
+        });
+      }
+
+      // One-at-a-time Tornado Sensitivity Analysis
+      const evalDomainMeans = () => {
+        const st = evalPedestrianThermalAndVent();
+        return { spd: st.meanSpd, dT: st.meanDT };
+      };
+      const sensParams = [
+        { label: 'U_ref (±15%)',    apply: s => { state.uRef = nom.uRef * (1 + 0.15 * s); } },
+        { label: 'Wind Dir (±12°)', apply: s => { state.windDir = (nom.windDir + 12 * s + 360) % 360; } },
+        { label: 'Roughness z₀',    apply: s => { state.z0 = Math.max(0.03, nom.z0 * (1 + 0.35 * s)); } },
+        { label: 'Albedo (±0.08)',  apply: s => { state.albedo = Math.max(0.05, Math.min(0.75, nom.albedo + 0.08 * s)); } }
+      ];
+      const tornado = [];
+      for (const sp of sensParams) {
+        Object.assign(state, nom);
+        sp.apply(-1);
+        solveEulerianFlow(true);
+        const lo = evalDomainMeans();
+
+        Object.assign(state, nom);
+        sp.apply(+1);
+        solveEulerianFlow(true);
+        const hi = evalDomainMeans();
+
+        tornado.push({
+          label: sp.label,
+          dSpd: Math.abs(hi.spd - lo.spd),
+          dTemp: Math.abs(hi.dT - lo.dT)
+        });
+      }
+      tornado.sort((a, b) => (b.dSpd + b.dTemp) - (a.dSpd + a.dTemp));
+
+      // Restore nominal state
+      Object.assign(state, nom);
+      solveEulerianFlow();
+
+      const runtimeMs = performance.now() - t0;
+      const meanWidth = wCnt > 0 ? sumWidth / wCnt : 0;
+      state.uqBands = bands;
+      state.uqSummary = { meanWidth, runtimeMs, tornado };
+
+      document.getElementById('uq-ci-width').textContent = `±${(meanWidth * 0.5).toFixed(3)}`;
+      document.getElementById('uq-runtime').textContent = `${runtimeMs.toFixed(0)} ms`;
+      document.getElementById('profile-ci-note').classList.remove('hidden');
+
+      drawTornadoChart(tornado);
+      updateValidation();
+
+      btn.disabled = false;
+      btn.textContent = '▶ Run UQ';
+      showToast(`Monte Carlo UQ complete (${N} runs, ±${(meanWidth * 0.5).toFixed(3)} CI)`);
+    }
+
+    async function runParetoFrontier() {
+      const btn = document.getElementById('btn-run-pareto');
+      const badge = document.getElementById('opt-mit-badge');
+      btn.disabled = true;
+      btn.textContent = 'Sweeping...';
+      badge.textContent = 'PARETO';
+      badge.className = 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300';
+
+      const t0 = performance.now();
+      const K = Math.min(4, state.optCanopyBudget);
+      const alphas = [0.0, 0.25, 0.60, 1.05, 1.60];
+
+      // Baseline without canopies
+      state.canopies = [];
+      solveEulerianFlow(true);
+      const baseline = evalPedestrianThermalAndVent();
+      const allCands = getOpenGroundCandidates(3, 3);
+      const pts = [];
+      let totalEvals = 1;
+
+      for (const alpha of alphas) {
+        state.canopies = [];
+        solveEulerianFlow(true);
+        const placed = [];
+
+        for (let step = 0; step < K; step++) {
+          const scored = [];
+          for (const c of allCands) {
+            if (placed.some(p => Math.hypot(p.x - c.x, p.y - c.y) < 22)) continue;
+            scored.push({ ...c, localDT: tempField[cellIdx(c.i, c.j, 0)] });
+          }
+          scored.sort((a, b) => b.localDT - a.localDT);
+          const shortlist = scored.slice(0, 8);
+          if (shortlist.length === 0) break;
+
+          let bestCand = null, bestScore = -Infinity;
+          for (const cand of shortlist) {
+            const trial = { x: cand.x, y: cand.y, w: 22, d: 22, h: 13, lad: state.canopyLAD, cd: state.canopyCd };
+            state.canopies.push(trial);
+            solveEulerianFlow(true);
+            totalEvals++;
+            const st = evalPedestrianThermalAndVent();
+            state.canopies.pop();
+
+            const coolDrop = baseline.meanDT - st.meanDT;
+            const ventPen = Math.max(0, baseline.meanSpd - st.meanSpd);
+            const score = coolDrop - alpha * ventPen;
+            if (score > bestScore) { bestScore = score; bestCand = trial; }
+          }
+          if (bestCand) {
+            state.canopies.push(bestCand);
+            placed.push(bestCand);
+            solveEulerianFlow(true);
+          }
+        }
+        const st = evalPedestrianThermalAndVent();
+        pts.push({
+          alpha,
+          coolingDrop: Math.max(0, baseline.meanDT - st.meanDT),
+          ventPenalty: Math.max(0, baseline.meanSpd - st.meanSpd),
+          meanDT: st.meanDT,
+          meanSpd: st.meanSpd,
+          canopies: placed.map(p => ({ ...p }))
+        });
+        await new Promise(r => setTimeout(r, 0));
+      }
+
+      // Apply balanced knee point (middle alpha) to 3D scene
+      const knee = pts[Math.floor(pts.length / 2)];
+      state.canopies = knee.canopies.map(c => ({ ...c }));
+      state.scalarField = 'temp';
+      state.planeAxis = 'horizontal';
+      document.getElementById('select-scalar').value = 'temp';
+      document.getElementById('select-plane-axis').value = 'horizontal';
+
+      rebuildCanopyMeshes();
+      solveEulerianFlow();
+      updateValidation();
+
+      const runtimeMs = performance.now() - t0;
+      state.optParetoResult = { k: K, totalEvals, runtimeMs, points: pts };
+
+      document.getElementById('opt-mit-summary').classList.remove('hidden');
+      document.getElementById('opt-mit-mean').textContent = `-${knee.coolingDrop.toFixed(2)}°C`;
+      document.getElementById('opt-mit-peak').textContent = `-${knee.ventPenalty.toFixed(2)}m/s`;
+      document.getElementById('opt-mit-time').textContent = `${totalEvals} / ${(runtimeMs / 1000).toFixed(1)}s`;
+      badge.textContent = 'PARETO OK';
+      badge.className = 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+
+      drawOptChart('pareto', pts);
+      const tbody = document.getElementById('opt-coords-tbody');
+      if (tbody) {
+        tbody.innerHTML = pts.map((p, idx) => `
+          <tr class="border-b border-slate-800/70">
+            <td class="py-1 text-slate-400">α=${p.alpha.toFixed(2)}</td>
+            <td class="py-1 text-amber-300">Pareto #${idx + 1}</td>
+            <td class="py-1 text-right text-emerald-300">-${p.coolingDrop.toFixed(2)}°C</td>
+            <td class="py-1 text-right text-sky-300">-${p.ventPenalty.toFixed(2)}m/s</td>
+          </tr>
+        `).join('');
+      }
+      updateLatexPreview();
+
+      btn.disabled = false;
+      btn.textContent = '📈 Pareto';
+      showToast(`Pareto Frontier complete (${pts.length} trade-off weights, ${totalEvals} solves)`);
+    }
+
+    function drawTornadoChart(items) {
+      const canvas = document.getElementById('chart-tornado');
+      if (!canvas || !items || items.length === 0) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const padL = 104, padR = 16, padT = 18, padB = 20;
+      const pW = W - padL - padR;
+      const rowH = (H - padT - padB) / items.length;
+      const maxVal = Math.max(0.25, ...items.map(it => Math.max(it.dSpd, it.dTemp)));
+
+      ctx.font = '9px JetBrains Mono, monospace';
+      items.forEach((it, idx) => {
+        const y = padT + idx * rowH;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(it.label, 6, y + rowH * 0.52);
+
+        // Wind speed bar (sky)
+        const wSpd = Math.max(2, (it.dSpd / maxVal) * pW);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.fillRect(padL, y + 4, wSpd, rowH * 0.34);
+
+        // Thermal bar (amber)
+        const wTmp = Math.max(2, (it.dTemp / maxVal) * pW);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.fillRect(padL, y + 4 + rowH * 0.38, wTmp, rowH * 0.34);
+      });
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('■ Δ|U| (m/s)', padL, 11);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText('■ ΔT (°C)', padL + 84, 11);
+    }
+
+    // =========================================================================
+    // 10. LIVE 24-HOUR METEOROLOGICAL FORCING (OPEN-METEO) & LAWSON COMFORT
+    // =========================================================================
+    async function runDiurnalMetSweep() {
+      const btn = document.getElementById('btn-run-met');
+      const badge = document.getElementById('met-source-badge');
+      btn.disabled = true;
+      btn.textContent = 'Fetching & Sweeping 24h...';
+
+      let hourly = [];
+      let source = 'OPEN-METEO';
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${state.centroidLat.toFixed(4)}&longitude=${state.centroidLon.toFixed(4)}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,shortwave_radiation&wind_speed_unit=ms&forecast_days=1`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        const h = data.hourly;
+        if (!h || !h.wind_speed_10m || h.wind_speed_10m.length < 24) throw new Error('Incomplete hourly payload');
+        for (let hr = 0; hr < 24; hr++) {
+          hourly.push({
+            hour: hr,
+            u10: Math.max(1.2, Number(h.wind_speed_10m[hr]) || 3.5),
+            dir: Number(h.wind_direction_10m[hr]) || 270,
+            temp: Number(h.temperature_2m[hr]) || 24,
+            solar: Math.max(0, Number(h.shortwave_radiation[hr]) || 0),
+            peakTPed: 0
+          });
+        }
+      } catch (err) {
+        // Synthetic realistic summer diurnal fallback if offline/blocked
+        source = 'SYNTHETIC';
+        for (let hr = 0; hr < 24; hr++) {
+          const sun = Math.max(0, Math.sin(((hr - 6) / 12) * Math.PI));
+          hourly.push({
+            hour: hr,
+            u10: 3.2 + 3.6 * Math.sin(((hr - 8) / 24) * Math.PI * 2) ** 2 + 0.8 * Math.cos(hr * 0.5),
+            dir: (235 + 35 * Math.sin((hr / 24) * Math.PI * 2)) % 360,
+            temp: 21.5 + 9.5 * Math.sin(((hr - 8) / 24) * Math.PI * 2) * (hr >= 7 && hr <= 20 ? 1 : 0.35),
+            solar: Math.round(880 * sun),
+            peakTPed: 0
+          });
+        }
+      }
+
+      const nom = { uRef: state.uRef, windDir: state.windDir, solar: state.solar };
+      const { nx, ny } = state;
+      const cellMaxSpds = Array.from({ length: nx * ny }, () => []);
+      let heatHours = 0;
+
+      for (let hr = 0; hr < 24; hr++) {
+        const rec = hourly[hr];
+        state.uRef = Math.min(16, Math.max(1.5, rec.u10));
+        state.windDir = rec.dir;
+        state.solar = Math.min(1000, rec.solar);
+        solveEulerianFlow(true);
+
+        let maxDT = 0;
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const idx = cellIdx(i, j, 0);
+            if (solid[idx]) continue;
+            const spd = Math.hypot(uField[idx], vField[idx]);
+            cellMaxSpds[i + nx * j].push(spd);
+            if (tempField[idx] > maxDT) maxDT = tempField[idx];
+          }
+        }
+        rec.peakTPed = rec.temp + maxDT;
+        if (rec.peakTPed >= 32.0) heatHours++;
+        if (hr % 6 === 5) await new Promise(r => setTimeout(r, 0));
+      }
+
+      // Classify Lawson Pedestrian Wind Comfort (using 95th-percentile pedestrian wind speed)
+      const counts = [0, 0, 0, 0, 0];
+      let openCells = 0;
+      lawsonField.fill(0);
+      for (let idx2 = 0; idx2 < nx * ny; idx2++) {
+        const arr = cellMaxSpds[idx2];
+        if (arr.length === 0) continue;
+        arr.sort((a, b) => a - b);
+        const u95 = arr[Math.min(arr.length - 1, Math.floor(0.95 * arr.length))];
+        const cls = u95 < 4.0 ? 0 : (u95 < 6.0 ? 1 : (u95 < 8.0 ? 2 : (u95 < 10.0 ? 3 : 4)));
+        lawsonField[idx2] = cls;
+        counts[cls]++;
+        openCells++;
+      }
+
+      state.metHourly = hourly;
+      state.metSource = source;
+      state.lawsonCounts = counts;
+      state.heatStressHours = heatHours;
+
+      // Enable scrubber and jump to solar noon (12:00)
+      const slider = document.getElementById('slider-met-hour');
+      slider.disabled = false;
+      slider.value = '12';
+      badge.textContent = source;
+      badge.className = source === 'OPEN-METEO'
+        ? 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300'
+        : 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300';
+
+      const labels = [
+        { name: 'Sitting (<4 m/s)', color: 'bg-emerald-400' },
+        { name: 'Standing (4–6)',   color: 'bg-sky-400' },
+        { name: 'Strolling (6–8)',  color: 'bg-amber-400' },
+        { name: 'Walking (8–10)',   color: 'bg-orange-400' },
+        { name: 'Uncomf. (>10)',    color: 'bg-rose-400' }
+      ];
+      document.getElementById('lawson-bars').innerHTML = labels.map((lb, idx) => {
+        const pct = openCells > 0 ? (counts[idx] / openCells) * 100 : 0;
+        return `
+          <div class="flex items-center gap-2">
+            <span class="w-28 text-slate-300 truncate">${lb.name}</span>
+            <div class="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden">
+              <div class="${lb.color} h-full" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+            <span class="w-9 text-right text-slate-200">${pct.toFixed(0)}%</span>
+          </div>`;
+      }).join('') + `<div class="pt-1.5 text-[10px] text-amber-300">Peak Heat-Stress Hours (T_ped ≥ 32°C): <b>${heatHours} / 24h</b></div>`;
+
+      drawDiurnalChart(hourly, 12);
+      Object.assign(state, nom);
+      applyMetHour(12);
+
+      btn.disabled = false;
+      btn.textContent = '☁ Fetch Open-Meteo & Run 24h Diurnal Sweep';
+      showToast(`24h Diurnal Sweep complete (${source})`);
+    }
+
+    function applyMetHour(hr) {
+      if (!state.metHourly || !state.metHourly[hr]) return;
+      const rec = state.metHourly[hr];
+      state.uRef = Math.min(16, Math.max(1.5, rec.u10));
+      state.windDir = Math.round(rec.dir / 5) * 5 % 360;
+      state.solar = Math.min(1000, Math.round(rec.solar / 25) * 25);
+
+      document.getElementById('slider-uref').value = state.uRef.toFixed(1);
+      document.getElementById('val-uref').textContent = `${state.uRef.toFixed(1)} m/s`;
+      document.getElementById('slider-wdir').value = String(state.windDir);
+      document.getElementById('val-wdir').textContent = `${state.windDir}° (${dirCompass(state.windDir)})`;
+      document.getElementById('slider-solar').value = String(state.solar);
+      document.getElementById('val-solar').textContent = `${state.solar} W/m²`;
+
+      document.getElementById('met-hour-label').textContent = `${String(hr).padStart(2, '0')}:00 UTC`;
+      document.getElementById('met-hour-stats').innerHTML = `
+        <div class="bg-slate-950/70 rounded p-1 text-sky-300">U: ${rec.u10.toFixed(1)} m/s</div>
+        <div class="bg-slate-950/70 rounded p-1 text-amber-300">Sol: ${Math.round(rec.solar)} W/m²</div>
+        <div class="bg-slate-950/70 rounded p-1 text-rose-300">T: ${rec.peakTPed.toFixed(1)}°C</div>`;
+
+      drawDiurnalChart(state.metHourly, hr);
+      solveEulerianFlow();
+      updateValidation();
+    }
+
+    function drawDiurnalChart(hourly, activeHr) {
+      const canvas = document.getElementById('chart-diurnal');
+      if (!canvas || !hourly || hourly.length === 0) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const padL = 30, padR = 30, padT = 14, padB = 20;
+      const pW = W - padL - padR, pH = H - padT - padB;
+      const toX = hr => padL + (hr / 23) * pW;
+
+      const maxU = Math.max(10, ...hourly.map(h => h.u10)) * 1.1;
+      const minT = Math.min(10, ...hourly.map(h => h.peakTPed)) - 2;
+      const maxT = Math.max(35, ...hourly.map(h => h.peakTPed)) + 2;
+      const toYU = u => padT + pH - (u / maxU) * pH;
+      const toYT = t => padT + pH - ((t - minT) / Math.max(1, maxT - minT)) * pH;
+
+      // Active hour marker
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(toX(activeHr), padT);
+      ctx.lineTo(toX(activeHr), H - padB);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Wind curve (sky)
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      hourly.forEach((h, i) => {
+        const x = toX(i), y = toYU(h.u10);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Peak T_ped curve (amber)
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      hourly.forEach((h, i) => {
+        const x = toX(i), y = toYT(h.peakTPed);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillText('00h', padL - 6, H - 5);
+      ctx.fillText('12h', toX(12) - 8, H - 5);
+      ctx.fillText('23h', W - padR - 12, H - 5);
+    }
+
+    // =========================================================================
+    // 11. PART 2: AUTOMATED URBAN MITIGATION & OPTIMAL AQ SENSOR PLACEMENT
+    // =========================================================================
+    function getOpenGroundCandidates(marginCells = 3, stride = 3) {
+      const { nx, ny, dx, dy, domainX, domainY } = state;
+      const halfX = domainX * 0.5, halfY = domainY * 0.5;
+      const candidates = [];
+      for (let j = marginCells; j < ny - marginCells; j += stride) {
+        for (let i = marginCells; i < nx - marginCells; i += stride) {
+          if (solid[cellIdx(i, j, 0)]) continue;
+          const x = (i + 0.5) * dx - halfX;
+          const y = (j + 0.5) * dy - halfY;
+          // Ensure candidate does not overlap a building center too closely
+          let blocked = false;
+          for (const b of state.buildings) {
+            if (x >= b.minX - 4 && x <= b.maxX + 4 && y >= b.minY - 4 && y <= b.maxY + 4) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) candidates.push({ i, j, x, y });
+        }
+      }
+      return candidates;
+    }
+
+    function evalPedestrianThermalAndVent() {
+      const { nx, ny } = state;
+      let sumDT = 0, maxDT = 0, sumSpd = 0, cnt = 0;
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+          const idx = cellIdx(i, j, 0);
+          if (solid[idx]) continue;
+          const dT = tempField[idx];
+          const spd = Math.hypot(uField[idx], vField[idx]);
+          sumDT += dT;
+          if (dT > maxDT) maxDT = dT;
+          sumSpd += spd;
+          cnt++;
+        }
+      }
+      return {
+        meanDT: cnt > 0 ? sumDT / cnt : 0,
+        maxDT,
+        meanSpd: cnt > 0 ? sumSpd / cnt : 0
+      };
+    }
+
+    async function runMitigationOptimizer() {
+      const btn = document.getElementById('btn-run-mit-opt');
+      const badge = document.getElementById('opt-mit-badge');
+      btn.disabled = true;
+      btn.textContent = 'Optimizing 3D Canopies...';
+      badge.textContent = 'RUNNING';
+      badge.className = 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300';
+
+      const t0 = performance.now();
+      const K = state.optCanopyBudget;
+      const objMode = state.optObjective;
+
+      // Start from clean canopy slate to evaluate pure optimization gain
+      state.canopies = [];
+      solveEulerianFlow(true);
+      const baseline = evalPedestrianThermalAndVent();
+
+      const allCands = getOpenGroundCandidates(3, 2);
+      // Rank initial candidates by local thermal anomaly so we evaluate the top 16 hotspots each step
+      const history = [{ step: 0, value: baseline.meanDT, gain: 0 }];
+      const chosen = [];
+      let evalCount = 1;
+      let prevMeanDT = baseline.meanDT;
+
+      for (let step = 1; step <= K; step++) {
+        // Score open candidates by current local pedestrian ΔT & separation from already-placed canopies
+        const scored = [];
+        for (const c of allCands) {
+          const tooClose = chosen.some(p => Math.hypot(p.x - c.x, p.y - c.y) < 22);
+          if (tooClose) continue;
+          const localDT = tempField[cellIdx(c.i, c.j, 0)];
+          scored.push({ ...c, localDT });
+        }
+        scored.sort((a, b) => b.localDT - a.localDT);
+        const shortlist = scored.slice(0, 14);
+        if (shortlist.length === 0) break;
+
+        let bestCand = null;
+        let bestScore = -Infinity;
+        let bestStats = null;
+
+        for (const cand of shortlist) {
+          const trialCanopy = { x: cand.x, y: cand.y, w: 24, d: 24, h: 14, lad: state.canopyLAD, cd: state.canopyCd };
+          state.canopies.push(trialCanopy);
+          solveEulerianFlow(true);
+          evalCount++;
+          const st = evalPedestrianThermalAndVent();
+          state.canopies.pop();
+
+          const coolingGain = baseline.meanDT - st.meanDT;
+          const peakGain = baseline.maxDT - st.maxDT;
+          const ventPenalty = objMode === 'balanced' ? Math.max(0, baseline.meanSpd - st.meanSpd) * 0.25 : 0;
+          const score = coolingGain + 0.35 * peakGain - ventPenalty;
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestCand = trialCanopy;
+            bestStats = st;
+          }
+        }
+
+        if (bestCand && bestStats) {
+          state.canopies.push(bestCand);
+          chosen.push({
+            id: step,
+            type: 'Canopy',
+            x: bestCand.x,
+            y: bestCand.y,
+            z: bestCand.h,
+            gain: prevMeanDT - bestStats.meanDT,
+            meanDT: bestStats.meanDT
+          });
+          history.push({ step, value: bestStats.meanDT, gain: prevMeanDT - bestStats.meanDT });
+          prevMeanDT = bestStats.meanDT;
+          solveEulerianFlow(true);
+        }
+        await new Promise(r => setTimeout(r, 0));
+      }
+
+      const finalStats = evalPedestrianThermalAndVent();
+      const runtimeMs = performance.now() - t0;
+      const meanDrop = baseline.meanDT - finalStats.meanDT;
+      const peakDrop = baseline.maxDT - finalStats.maxDT;
+
+      state.optMitigationResult = {
+        k: chosen.length,
+        objMode,
+        baselineMeanDT: baseline.meanDT,
+        finalMeanDT: finalStats.meanDT,
+        meanDrop,
+        peakDrop,
+        evalCount,
+        runtimeMs,
+        history,
+        chosen
+      };
+
+      // Switch 3D slice to Thermal ΔT so the cooling impact is immediately visible
+      state.scalarField = 'temp';
+      state.planeAxis = 'horizontal';
+      document.getElementById('select-scalar').value = 'temp';
+      document.getElementById('select-plane-axis').value = 'horizontal';
+
+      rebuildCanopyMeshes();
+      solveEulerianFlow();
+      updateValidation();
+
+      document.getElementById('opt-mit-summary').classList.remove('hidden');
+      document.getElementById('opt-mit-mean').textContent = `-${meanDrop.toFixed(2)}°C`;
+      document.getElementById('opt-mit-peak').textContent = `-${peakDrop.toFixed(2)}°C`;
+      document.getElementById('opt-mit-time').textContent = `${evalCount} / ${(runtimeMs / 1000).toFixed(1)}s`;
+      badge.textContent = 'OPTIMAL';
+      badge.className = 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+
+      drawOptChart('mitigation', history);
+      renderOptTable(chosen, '°C');
+      updateLatexPreview();
+
+      btn.disabled = false;
+      btn.textContent = '🌲 Optimize Canopies';
+      showToast(`Mitigation Optimizer: -${meanDrop.toFixed(2)}°C mean cooling (${evalCount} solves)`);
+    }
+
+    async function runSensorOptimizer() {
+      const btn = document.getElementById('btn-run-sen-opt');
+      const badge = document.getElementById('opt-sen-badge');
+      btn.disabled = true;
+      btn.textContent = 'Sweeping 8 Wind Roses...';
+      badge.textContent = 'RUNNING';
+      badge.className = 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300';
+
+      const t0 = performance.now();
+      const origDir = state.windDir;
+      const { nx, ny, dx, dy, domainX, domainY } = state;
+      const halfX = domainX * 0.5, halfY = domainY * 0.5;
+      const N = state.optSensorBudget;
+      const R = state.optSensorRadius;
+
+      // Step 1: Build 8-wind-rose plume risk fields at pedestrian height
+      const dirs = [0, 45, 90, 135, 180, 225, 270, 315];
+      const riskMaps = [];
+      for (const deg of dirs) {
+        state.windDir = deg;
+        solveEulerianFlow(true);
+        const { ux, uy } = getWindVec();
+        const risk = new Float32Array(nx * ny);
+
+        // Trace 60 downwind trajectories from 3 urban street-level release zones
+        const sources = [[-ux * 55, -uy * 55], [0, 0], [-ux * 30 + uy * 25, -uy * 30 - ux * 25]];
+        for (const [sx, sy] of sources) {
+          for (let ray = -2; ray <= 2; ray++) {
+            let x = sx - uy * ray * 9;
+            let y = sy + ux * ray * 9;
+            let z = 4.0;
+            for (let step = 0; step < 36; step++) {
+              const u = sampleField(uField, x, y, z);
+              const v = sampleField(vField, x, y, z);
+              const tke = sampleField(tkeField, x, y, z);
+              const spd = Math.hypot(u, v);
+              const ci = Math.floor((x + halfX) / dx);
+              const cj = Math.floor((y + halfY) / dy);
+              if (ci >= 0 && ci < nx && cj >= 0 && cj < ny && !solid[cellIdx(ci, cj, 0)]) {
+                // Higher risk where plume slows down (stagnation / canyon trapping)
+                risk[ci + nx * cj] += 1.0 / (0.6 + 0.25 * spd) + 0.15 * Math.sqrt(Math.max(0, tke));
+              }
+              const dt = 4.5 / Math.max(1.2, spd);
+              x += u * dt;
+              y += v * dt;
+              if (Math.abs(x) > halfX || Math.abs(y) > halfY) break;
+            }
+          }
+        }
+        // Normalize risk map to sum = 1
+        let sumR = 0;
+        for (let idx = 0; idx < risk.length; idx++) sumR += risk[idx];
+        if (sumR > 0) for (let idx = 0; idx < risk.length; idx++) risk[idx] /= sumR;
+        riskMaps.push(risk);
+        await new Promise(r => setTimeout(r, 0));
+      }
+
+      // Restore original wind direction
+      state.windDir = origDir;
+      solveEulerianFlow(true);
+
+      // Step 2: Greedy Submodular Maximization over open candidates
+      const candidates = getOpenGroundCandidates(2, 2);
+      const undetected = dirs.map(() => new Float32Array(nx * ny).fill(1.0));
+      const selected = [];
+      const history = [{ step: 0, value: 0, gain: 0 }];
+      let currentProb = 0;
+
+      const evalMarginalCoverage = (cand) => {
+        let gain = 0;
+        for (let d = 0; d < dirs.length; d++) {
+          const rMap = riskMaps[d];
+          const uMap = undetected[d];
+          for (let j = 0; j < ny; j++) {
+            const y = (j + 0.5) * dy - halfY;
+            const dyC = y - cand.y;
+            if (Math.abs(dyC) > R) continue;
+            for (let i = 0; i < nx; i++) {
+              const x = (i + 0.5) * dx - halfX;
+              const dist = Math.hypot(x - cand.x, dyC);
+              if (dist > R) continue;
+              const pDet = Math.exp(-Math.pow(dist / (R * 0.65), 2)) * 0.92;
+              const idx2 = i + nx * j;
+              gain += rMap[idx2] * uMap[idx2] * pDet;
+            }
+          }
+        }
+        return gain / dirs.length;
+      };
+
+      for (let s = 1; s <= N; s++) {
+        let bestCand = null;
+        let bestGain = -1;
+        for (const cand of candidates) {
+          if (selected.some(p => Math.hypot(p.x - cand.x, p.y - cand.y) < R * 0.7)) continue;
+          const g = evalMarginalCoverage(cand);
+          if (g > bestGain) {
+            bestGain = g;
+            bestCand = cand;
+          }
+        }
+        if (!bestCand || bestGain <= 1e-5) break;
+
+        // Commit sensor and update residual undetected probabilities
+        for (let d = 0; d < dirs.length; d++) {
+          const uMap = undetected[d];
+          for (let j = 0; j < ny; j++) {
+            const y = (j + 0.5) * dy - halfY;
+            const dyC = y - bestCand.y;
+            if (Math.abs(dyC) > R) continue;
+            for (let i = 0; i < nx; i++) {
+              const x = (i + 0.5) * dx - halfX;
+              const dist = Math.hypot(x - bestCand.x, dyC);
+              if (dist > R) continue;
+              const pDet = Math.exp(-Math.pow(dist / (R * 0.65), 2)) * 0.92;
+              uMap[i + nx * j] *= (1 - pDet);
+            }
+          }
+        }
+
+        currentProb += bestGain;
+        selected.push({
+          id: s,
+          type: 'AQ Sensor',
+          x: bestCand.x,
+          y: bestCand.y,
+          z: 3.5,
+          radius: R,
+          gain: bestGain * 100
+        });
+        history.push({ step: s, value: currentProb * 100, gain: bestGain * 100 });
+      }
+
+      const runtimeMs = performance.now() - t0;
+      state.sensors = selected;
+      state.optSensorResult = {
+        n: selected.length,
+        radius: R,
+        detectProbPct: currentProb * 100,
+        runtimeMs,
+        history,
+        selected
+      };
+
+      rebuildSensorMeshes();
+      solveEulerianFlow();
+
+      document.getElementById('opt-sen-summary').classList.remove('hidden');
+      document.getElementById('opt-sen-prob').textContent = `${(currentProb * 100).toFixed(1)}%`;
+      document.getElementById('opt-sen-time').textContent = `${runtimeMs.toFixed(0)} ms`;
+      badge.textContent = 'OPTIMAL';
+      badge.className = 'text-[8px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300';
+
+      drawOptChart('sensor', history);
+      renderOptTable(selected, '%');
+      updateLatexPreview();
+
+      btn.disabled = false;
+      btn.textContent = '📡 Optimize Sensor Network';
+      showToast(`Optimal Sensor Placement: ${(currentProb * 100).toFixed(1)}% 8-wind-rose detection`);
+    }
+
+    function drawOptChart(mode, history) {
+      const canvas = document.getElementById('chart-opt');
+      if (!canvas || !history || history.length < 2) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      if (mode === 'pareto') {
+        document.getElementById('opt-chart-title').textContent = 'Pareto Frontier: Cooling vs. Drag';
+        document.getElementById('opt-chart-legend').textContent = 'x: -Δ|U| | y: -ΔT';
+        const padL = 40, padR = 16, padT = 16, padB = 24;
+        const pW = W - padL - padR, pH = H - padT - padB;
+        const sorted = history.slice().sort((a, b) => a.ventPenalty - b.ventPenalty);
+        const maxX = Math.max(0.05, ...sorted.map(p => p.ventPenalty)) * 1.15;
+        const maxY = Math.max(0.05, ...sorted.map(p => p.coolingDrop)) * 1.15;
+        const toX = x => padL + (x / maxX) * pW;
+        const toY = y => padT + pH - (y / maxY) * pH;
+
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+        for (let g = 0; g <= 3; g++) {
+          const y = padT + (g / 3) * pH;
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        }
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        sorted.forEach((p, idx) => {
+          const x = toX(p.ventPenalty), y = toY(p.coolingDrop);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        sorted.forEach(p => {
+          const x = toX(p.ventPenalty), y = toY(p.coolingDrop);
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
+        });
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '9px JetBrains Mono, monospace';
+        ctx.fillText(`-${maxY.toFixed(2)}°`, 2, padT + 4);
+        ctx.fillText('0.00', 8, H - padB + 3);
+        ctx.fillText('Vent Penalty Δ|U| (m/s) →', padL + 22, H - 6);
+        return;
+      }
+
+      const isMit = mode === 'mitigation';
+      document.getElementById('opt-chart-title').textContent = isMit
+        ? 'Mitigation Convergence (Mean ΔT °C)'
+        : 'Submodular Coverage (Detection %)';
+      document.getElementById('opt-chart-legend').textContent = isMit
+        ? 'Lower is cooler'
+        : 'Diminishing marginal gain';
+
+      const padL = 38, padR = 16, padT = 16, padB = 22;
+      const pW = W - padL - padR, pH = H - padT - padB;
+      const maxStep = history[history.length - 1].step || 1;
+      const vals = history.map(h => h.value);
+      const minV = isMit ? Math.max(0, Math.min(...vals) * 0.85) : 0;
+      const maxV = isMit ? Math.max(...vals) * 1.08 : Math.min(100, Math.max(25, Math.max(...vals) * 1.15));
+
+      const toX = s => padL + (s / maxStep) * pW;
+      const toY = v => padT + pH - ((v - minV) / Math.max(0.01, maxV - minV)) * pH;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 3; g++) {
+        const y = padT + (g / 3) * pH;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      }
+
+      // Curve
+      ctx.strokeStyle = isMit ? '#10b981' : '#22d3ee';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      history.forEach((h, idx) => {
+        const x = toX(h.step), y = toY(h.value);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Points
+      ctx.fillStyle = isMit ? '#34d399' : '#67e8f9';
+      history.forEach(h => {
+        ctx.beginPath();
+        ctx.arc(toX(h.step), toY(h.value), 3.3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Labels
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.fillText(maxV.toFixed(1), 4, padT + 4);
+      ctx.fillText(minV.toFixed(1), 4, H - padB + 3);
+      ctx.fillText('0', padL - 2, H - 6);
+      ctx.fillText(`Step ${maxStep}`, W - 46, H - 6);
+    }
+
+    function renderOptTable(items, unit) {
+      const tbody = document.getElementById('opt-coords-tbody');
+      if (!tbody) return;
+      if (!items || items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-2 text-center text-slate-500">No items placed.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(it => `
+        <tr class="border-b border-slate-800/70">
+          <td class="py-1 text-slate-400">${it.id}</td>
+          <td class="py-1 ${it.type === 'Canopy' ? 'text-emerald-300' : 'text-cyan-300'}">${it.type}</td>
+          <td class="py-1 text-right text-slate-200">(${it.x.toFixed(0)}, ${it.y.toFixed(0)}, ${it.z.toFixed(0)})</td>
+          <td class="py-1 text-right text-amber-300">${unit === '°C' ? '-' : '+'}${it.gain.toFixed(2)}${unit}</td>
+        </tr>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 12. AUTOMATED PHYSICS VERIFICATION SUITE, GRID STUDY & ACADEMIC EXPORTS
+    // =========================================================================
+    function runVerificationSuite() {
+      const origBldgs = state.buildings;
+      const origCanopies = state.canopies;
+      const origDir = state.windDir;
+      const origML = state.mlClosureEnabled;
+      const checks = [];
+
+      // Test 1: Mass Conservation
+      solveEulerianFlow(true);
+      checks.push({ name: 'Mass Conservation (RMS ∇·u)', val: state.divRMS.toExponential(2), pass: state.divRMS < 0.08 });
+
+      // Test 2: Empty-Domain Log-Law Exactness
+      state.buildings = [];
+      state.canopies = [];
+      state.mlClosureEnabled = false;
+      solveEulerianFlow(true);
+      const zTest = state.domainZ * 0.45;
+      const uNum = Math.hypot(sampleField(uField, 0, 0, zTest), sampleField(vField, 0, 0, zTest));
+      const uExact = logLawU(zTest);
+      const logErr = Math.abs(uNum - uExact) / Math.max(0.1, uExact);
+      checks.push({ name: 'Empty-Domain Log-Law Error', val: `${(logErr * 100).toFixed(3)}%`, pass: logErr < 0.02 });
+
+      // Test 3: Rotational Invariance
+      state.windDir = 180;
+      solveEulerianFlow(true);
+      const uRot = Math.hypot(sampleField(uField, 0, 0, zTest), sampleField(vField, 0, 0, zTest));
+      const rotErr = Math.abs(uRot - uNum) / Math.max(0.1, uNum);
+      checks.push({ name: 'Directional Rotation Invariance', val: `${(rotErr * 100).toFixed(3)}%`, pass: rotErr < 0.01 });
+
+      // Test 4: Porous Canopy Drag Sink Monotonicity
+      state.windDir = 270;
+      state.canopies = [{ x: 0, y: 0, w: 36, d: 36, h: 20, lad: 1.2, cd: 0.25 }];
+      solveEulerianFlow(true);
+      const uCanopy = Math.hypot(sampleField(uField, 0, 0, 10), sampleField(vField, 0, 0, 10));
+      const uFree = logLawU(10);
+      checks.push({ name: 'Porous Canopy Drag Sink', val: `${((1 - uCanopy / uFree) * 100).toFixed(1)}% drop`, pass: uCanopy < uFree * 0.92 });
+
+      // Restore
+      state.buildings = origBldgs;
+      state.canopies = origCanopies;
+      state.windDir = origDir;
+      state.mlClosureEnabled = origML;
+      solveEulerianFlow();
+      updateValidation();
+
+      state.verifyResults = checks;
+      document.getElementById('verify-results').innerHTML = checks.map(c => `
+        <div class="flex items-center justify-between bg-slate-950/70 px-2 py-1 rounded border border-slate-800/80">
+          <span class="text-slate-300">${c.name}</span>
+          <div class="flex items-center gap-1.5">
+            <span class="text-sky-300">${c.val}</span>
+            <span class="px-1 rounded text-[8px] ${c.pass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${c.pass ? 'PASS' : 'FAIL'}</span>
+          </div>
+        </div>
+      `).join('');
+      updateLatexPreview();
+      showToast(`Verification Suite: ${checks.filter(c => c.pass).length}/${checks.length} invariants PASSED`);
+    }
+
+    async function runGridStudy() {
+      const btn = document.getElementById('btn-run-grid-study');
+      btn.disabled = true;
+      btn.textContent = 'Running...';
+      const origDims = [state.nx, state.ny, state.nz];
+      const configs = [
+        { label: 'Coarse', dims: [20, 20, 10] },
+        { label: 'Medium', dims: [28, 28, 14] },
+        { label: 'Fine',   dims: [36, 36, 18] }
+      ];
+      const results = [];
+      for (const cfg of configs) {
+        allocGrid(cfg.dims[0], cfg.dims[1], cfg.dims[2]);
+        solveEulerianFlow(true);
+        updateValidation();
+        results.push({
+          label: cfg.label,
+          dims: cfg.dims.join('×'),
+          cells: cfg.dims[0] * cfg.dims[1] * cfg.dims[2],
+          timeMs: state.solveTimeMs,
+          divRMS: state.divRMS,
+          rmse: state.valMetrics.rmse
+        });
+        await new Promise(r => setTimeout(r, 15));
+      }
+      state.gridStudyResults = results;
+      allocGrid(origDims[0], origDims[1], origDims[2]);
+      solveEulerianFlow();
+      updateValidation();
+
+      document.getElementById('grid-study-tbody').innerHTML = results.map(r => `
+        <tr class="border-b border-slate-800/70">
+          <td class="py-1 text-slate-200">${r.label}</td>
+          <td class="py-1 text-right">${r.cells.toLocaleString()}</td>
+          <td class="py-1 text-right text-amber-300">${r.timeMs.toFixed(0)}ms</td>
+          <td class="py-1 text-right text-emerald-300">${r.divRMS.toExponential(1)}</td>
+          <td class="py-1 text-right text-sky-300">${r.rmse.toFixed(3)}</td>
+        </tr>
+      `).join('');
+      updateLatexPreview();
+      btn.disabled = false;
+      btn.textContent = '▶ Run Study';
+      showToast('Grid-Convergence Study complete');
+    }
+
+    function generateLatexTable() {
+      const m = state.valMetrics;
+      const rows = state.gridStudyResults.length > 0
+        ? state.gridStudyResults.map(r => `${r.label} (${r.dims}) & ${r.cells.toLocaleString()} & ${r.timeMs.toFixed(1)} & ${r.divRMS.toExponential(2)} & ${r.rmse.toFixed(3)} \\\\`).join('\n')
+        : `Current (${state.nx}x${state.ny}x${state.nz}) & ${(state.nx * state.ny * state.nz).toLocaleString()} & ${state.solveTimeMs.toFixed(1)} & ${state.divRMS.toExponential(2)} & ${m.rmse.toFixed(3)} \\\\`;
+      const mlNote = state.mlClosureEnabled && state.mlBaselineMetrics && state.mlLosoMetrics
+        ? ` Hybrid ML closure achieved 5-fold LOSO CV RMSE ${state.mlLosoMetrics.rmse.toFixed(3)} (baseline ${state.mlBaselineMetrics.rmse.toFixed(3)}).` : '';
+      const trNote = state.mlTransferMetrics
+        ? ` Cross-geometry A1$\\to$B1 transfer RMSE: ${state.mlTransferMetrics.transferRmse.toFixed(3)}.` : '';
+      const uqNote = state.uqSummary ? ` Monte Carlo 95\\% CI half-width: $\\pm${(state.uqSummary.meanWidth * 0.5).toFixed(3)}$.` : '';
+      const mitNote = state.optMitigationResult
+        ? ` Mitigation optimizer (${state.optMitigationResult.k} canopies) achieved $-${state.optMitigationResult.meanDrop.toFixed(2)}^\\circ\\text{C}$ mean cooling.` : '';
+      const parNote = state.optParetoResult
+        ? ` Pareto sweep (${state.optParetoResult.points.length} weights) quantified cooling vs.\\ ventilation trade-offs.` : '';
+      const senNote = state.optSensorResult
+        ? ` Submodular placement of ${state.optSensorResult.n} AQ sensors achieved ${state.optSensorResult.detectProbPct.toFixed(1)}\\% 8-wind-rose detection.` : '';
+
+      return `\\begin{table}[ht]
+\\centering
+\\caption{UrbanFlow-3D v4 Validation (FAC2=${m.fac2.toFixed(2)}, FB=${m.fb.toFixed(2)}, R=${m.r.toFixed(3)}) and Grid Convergence.${mlNote}${trNote}${uqNote}${mitNote}${parNote}${senNote}}
+\\begin{tabular}{lrrrr}
+\\toprule
+Grid Resolution & Cells & Time (ms) & RMS $\\nabla \\cdot \\mathbf{u}$ & RMSE ($U/U_{\\text{ref}}$) \\\\
+\\midrule
+${rows}
+\\bottomrule
+\\end{tabular}
+\\end{table}`;
+    }
+
+    function updateLatexPreview() {
+      const el = document.getElementById('latex-preview');
+      if (el) el.textContent = generateLatexTable();
+    }
+
+    function exportValidationCSV() {
+      const header = 'x_over_H,z_over_H,obs_U_Uref,pred_U_Uref,error\n';
+      const rows = state.valSamples.map(s => `${s.xh.toFixed(2)},${s.zh.toFixed(2)},${s.obs.toFixed(4)},${s.pred.toFixed(4)},${(s.pred - s.obs).toFixed(4)}`).join('\n');
+      const blob = new Blob([header + rows], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `urbanflow3d_${state.presetKey}_validation.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Downloaded Validation CSV');
+    }
+
+    function copyLatexTable() {
+      const txt = generateLatexTable();
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Copied LaTeX booktabs table to clipboard');
+      } catch (e) {
+        showToast('Select text in preview box to copy');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function exportSnapshotPNG() {
+      renderer.render(scene, camera);
+      const src = renderer.domElement;
+      const out = document.createElement('canvas');
+      out.width = src.width;
+      out.height = src.height;
+      const ctx = out.getContext('2d');
+      ctx.drawImage(src, 0, 0);
+
+      // Publication telemetry banner along bottom edge
+      const barH = Math.max(36, Math.round(out.height * 0.055));
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+      ctx.fillRect(0, out.height - barH, out.width, barH);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = `600 ${Math.round(barH * 0.42)}px JetBrains Mono, monospace`;
+      const banner = `UrbanFlow-3D v4 | ${state.presetKey.toUpperCase()} | Grid ${state.nx}x${state.ny}x${state.nz} | U_ref=${state.uRef.toFixed(1)}m/s @ ${state.windDir}° | FAC2=${state.valMetrics.fac2.toFixed(2)} RMSE=${state.valMetrics.rmse.toFixed(3)} | RMS div=${state.divRMS.toExponential(1)}`;
+      ctx.fillText(banner, 16, out.height - Math.round(barH * 0.34));
+
+      const url = out.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `urbanflow3d_${state.presetKey}_figure.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast('Downloaded publication 3D snapshot (PNG)');
+    }
+
+    function exportReproJSON() {
+      const manifest = {
+        software: 'UrbanFlow-3D v4: CEE Research & Optimization Workbench',
+        timestampUTC: new Date().toISOString(),
+        preset: state.presetKey,
+        domainMeters: [state.domainX, state.domainY, state.domainZ],
+        gridResolution: [state.nx, state.ny, state.nz],
+        morphology: { buildings: state.buildings.length, lambdaP: state.lambdaP, lambdaF: state.lambdaF, meanH: state.meanH },
+        boundaryConditions: { uRef: state.uRef, windDir: state.windDir, z0: state.z0, stability: state.stability, solar: state.solar, albedo: state.albedo, vegPct: state.vegPct },
+        solverTelemetry: { divRMS: state.divRMS, solveTimeMs: state.solveTimeMs },
+        validation: state.valMetrics,
+        hybridML: { enabled: state.mlClosureEnabled, baseline: state.mlBaselineMetrics, losoCV: state.mlLosoMetrics, transferA1toB1: state.mlTransferMetrics },
+        ensembleUQ: state.uqSummary,
+        verificationSuite: state.verifyResults,
+        gridConvergence: state.gridStudyResults,
+        optimization: { mitigation: state.optMitigationResult, pareto: state.optParetoResult, sensors: state.optSensorResult }
+      };
+      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `urbanflow3d_${state.presetKey}_repro_manifest.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Downloaded Reproducibility Manifest (JSON)');
+    }
+
+    function bindUI() {
+      // Mobile / Desktop Sidebar Toggles
+      const leftPanel = document.getElementById('left-panel');
+      const rightPanel = document.getElementById('right-panel');
+      document.getElementById('btn-toggle-left').onclick = () => leftPanel.classList.toggle('-translate-x-[120%]');
+      document.getElementById('btn-toggle-right').onclick = () => rightPanel.classList.toggle('translate-x-[120%]');
+
+      // 5-Tab Right Panel Switching
+      const tabs = [
+        { btn: 'tab-btn-val',  panel: 'tab-content-val' },
+        { btn: 'tab-btn-uq',   panel: 'tab-content-uq' },
+        { btn: 'tab-btn-met',  panel: 'tab-content-met' },
+        { btn: 'tab-btn-opt',  panel: 'tab-content-opt' },
+        { btn: 'tab-btn-grid', panel: 'tab-content-grid' }
+      ];
+      tabs.forEach(t => {
+        document.getElementById(t.btn).onclick = () => {
+          tabs.forEach(o => {
+            const active = o.btn === t.btn;
+            document.getElementById(o.panel).classList.toggle('hidden', !active);
+            document.getElementById(o.btn).className = active
+              ? 'right-tab-btn py-2 text-[9px] font-semibold uppercase tracking-wider text-sky-400 border-b-2 border-sky-400 transition'
+              : 'right-tab-btn py-2 text-[9px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition';
+          });
+        };
+      });
+
+      // Preset Selector
+      document.getElementById('select-preset').onchange = e => {
+        const key = e.target.value;
+        if (PRESET_GEOJSONS[key]) {
+          loadGeoJSON(PRESET_GEOJSONS[key], key);
+          showToast(`Loaded ${key.toUpperCase()}`);
+        }
+      };
+
+      // Custom GeoJSON Upload / Drag-and-Drop
+      const handleFile = file => {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const gj = JSON.parse(ev.target.result);
+            loadGeoJSON(gj, 'custom');
+            showToast(`Loaded custom OSM GeoJSON (${state.buildings.length} buildings)`);
+          } catch (err) {
+            showToast('Invalid GeoJSON file: ' + err.message);
+          }
+        };
+        reader.readAsText(file);
+      };
+      document.getElementById('input-geojson').onchange = e => handleFile(e.target.files[0]);
+      const dropzone = document.getElementById('geojson-dropzone');
+      dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('border-sky-400'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-sky-400'));
+      dropzone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzone.classList.remove('border-sky-400');
+        handleFile(e.dataTransfer.files[0]);
+      });
+
+      // Grid resolution buttons
+      document.querySelectorAll('.grid-res-btn').forEach(btn => {
+        btn.onclick = () => {
+          const [nx, ny, nz] = btn.dataset.grid.split(',').map(Number);
+          document.querySelectorAll('.grid-res-btn').forEach(b => {
+            b.className = 'grid-res-btn py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-400 hover:text-slate-100 transition';
+          });
+          btn.className = 'grid-res-btn py-1 rounded-lg bg-sky-500/20 border border-sky-400/60 text-[10px] font-mono text-sky-200 font-semibold transition';
+          allocGrid(nx, ny, nz);
+          solveEulerianFlow();
+          updateValidation();
+          showToast(`Grid resized to ${nx}×${ny}×${nz}`);
+        };
+      });
+
+      // Helper for sliders
+      const bindSlider = (id, labelId, fmt, setter) => {
+        const el = document.getElementById(id);
+        el.oninput = () => {
+          const v = parseFloat(el.value);
+          document.getElementById(labelId).textContent = fmt(v);
+          setter(v);
+          solveEulerianFlow();
+          updateValidation();
+        };
+      };
+      bindSlider('slider-uref', 'val-uref', v => `${v.toFixed(1)} m/s`, v => state.uRef = v);
+      bindSlider('slider-wdir', 'val-wdir', v => `${v}° (${dirCompass(v)})`, v => state.windDir = v);
+      bindSlider('slider-z0', 'val-z0', v => `${v.toFixed(2)} m`, v => state.z0 = v);
+      bindSlider('slider-solar', 'val-solar', v => `${v} W/m²`, v => state.solar = v);
+      bindSlider('slider-albedo', 'val-albedo', v => v.toFixed(2), v => state.albedo = v);
+      bindSlider('slider-veg', 'val-veg', v => `${v}%`, v => state.vegPct = v);
+      bindSlider('slider-lad', 'val-lad', v => v.toFixed(2), v => {
+        state.canopyLAD = v;
+        state.canopies.forEach(c => c.lad = v);
+      });
+      bindSlider('slider-cd', 'val-cd', v => v.toFixed(2), v => {
+        state.canopyCd = v;
+        state.canopies.forEach(c => c.cd = v);
+      });
+
+      // Canopy tools
+      document.getElementById('btn-place-canopy').onclick = () => {
+        state.placeCanopyMode = !state.placeCanopyMode;
+        const b = document.getElementById('btn-place-canopy');
+        b.className = state.placeCanopyMode
+          ? 'flex-1 py-1 px-2 rounded-lg bg-emerald-500/30 border border-emerald-400 text-[10px] font-semibold text-emerald-200 transition'
+          : 'flex-1 py-1 px-2 rounded-lg bg-slate-800 hover:bg-emerald-500/20 border border-slate-700 text-[10px] font-medium text-slate-200 transition';
+        b.textContent = state.placeCanopyMode ? '🌲 Click Ground...' : '🌲 Place Canopy';
+      };
+      document.getElementById('btn-clear-canopies').onclick = () => {
+        state.canopies = [];
+        rebuildCanopyMeshes();
+        solveEulerianFlow();
+        updateValidation();
+        showToast('Cleared all 3D porous canopies');
+      };
+
+      // Visualization checkboxes & selects
+      document.getElementById('select-stability').onchange = e => { state.stability = e.target.value; solveEulerianFlow(); updateValidation(); };
+      document.getElementById('chk-streamlines').onchange = e => { state.showStreamlines = e.target.checked; if (streamlineLines) streamlineLines.visible = state.showStreamlines; };
+      document.getElementById('chk-plume').onchange = e => { state.showPlume = e.target.checked; if (particlePoints) particlePoints.visible = state.showPlume; };
+      document.getElementById('chk-slice').onchange = e => { state.showSlice = e.target.checked; if (sliceMesh) sliceMesh.visible = state.showSlice; };
+      document.getElementById('chk-masts').onchange = e => { state.showMasts = e.target.checked; if (mastGroup) mastGroup.visible = state.showMasts; };
+      document.getElementById('chk-canopies').onchange = e => { state.showCanopies = e.target.checked; if (canopyGroup) canopyGroup.visible = state.showCanopies; };
+      document.getElementById('chk-sensors').onchange = e => { state.showSensors = e.target.checked; if (sensorGroup) sensorGroup.visible = state.showSensors; };
+      document.getElementById('select-scalar').onchange = e => { state.scalarField = e.target.value; updateSliceMesh(); };
+      document.getElementById('select-plane-axis').onchange = e => { state.planeAxis = e.target.value; updateSliceMesh(); };
+      document.getElementById('slider-slice-pos').oninput = e => {
+        state.slicePosPct = parseInt(e.target.value, 10);
+        document.getElementById('val-slice-pos').textContent = `${state.slicePosPct}%`;
+        updateSliceMesh();
+      };
+      document.getElementById('select-station').onchange = e => {
+        state.selectedStation = e.target.value;
+        drawProfileChart();
+      };
+
+      // Top & Research Tab Buttons
+      document.getElementById('btn-pause').onclick = () => {
+        state.paused = !state.paused;
+        document.getElementById('btn-pause').textContent = state.paused ? '▶ Play' : '⏸ Pause';
+      };
+      document.getElementById('btn-reset').onclick = () => { resetPlume(); showToast('Plume reset'); };
+      document.getElementById('btn-toggle-ml').onclick = toggleMLClosure;
+      document.getElementById('btn-ml-transfer').onclick = runCrossGeomTransfer;
+      document.getElementById('btn-run-uq').onclick = runEnsembleUQ;
+      document.getElementById('btn-run-met').onclick = runDiurnalMetSweep;
+      document.getElementById('slider-met-hour').oninput = e => applyMetHour(parseInt(e.target.value, 10));
+      document.getElementById('btn-show-lawson').onclick = () => {
+        state.scalarField = 'lawson';
+        state.planeAxis = 'horizontal';
+        document.getElementById('select-scalar').value = 'lawson';
+        document.getElementById('select-plane-axis').value = 'horizontal';
+        updateSliceMesh();
+        showToast('Displaying Lawson Pedestrian Comfort on 3D horizontal plane');
+      };
+      document.getElementById('btn-run-verify').onclick = runVerificationSuite;
+      document.getElementById('btn-run-grid-study').onclick = runGridStudy;
+      document.getElementById('btn-export-csv').onclick = exportValidationCSV;
+      document.getElementById('btn-copy-latex').onclick = copyLatexTable;
+      document.getElementById('btn-export-png').onclick = exportSnapshotPNG;
+      document.getElementById('btn-export-json').onclick = exportReproJSON;
+
+      // Part 2: Optimization Controls
+      document.getElementById('slider-opt-canopies').oninput = e => {
+        state.optCanopyBudget = parseInt(e.target.value, 10);
+        document.getElementById('val-opt-canopies').textContent = state.optCanopyBudget;
+      };
+      document.getElementById('select-opt-obj').onchange = e => { state.optObjective = e.target.value; };
+      document.getElementById('btn-run-mit-opt').onclick = runMitigationOptimizer;
+      document.getElementById('btn-run-pareto').onclick = runParetoFrontier;
+      document.getElementById('slider-opt-sensors').oninput = e => {
+        state.optSensorBudget = parseInt(e.target.value, 10);
+        document.getElementById('val-opt-sensors').textContent = state.optSensorBudget;
+      };
+      document.getElementById('slider-opt-radius').oninput = e => {
+        state.optSensorRadius = parseInt(e.target.value, 10);
+        document.getElementById('val-opt-radius').textContent = `${state.optSensorRadius} m`;
+      };
+      document.getElementById('btn-run-sen-opt').onclick = runSensorOptimizer;
+      document.getElementById('btn-clear-sensors').onclick = () => {
+        state.sensors = [];
+        state.optSensorResult = null;
+        rebuildSensorMeshes();
+        renderOptTable([], '');
+        document.getElementById('opt-sen-summary').classList.add('hidden');
+        showToast('Cleared optimal AQ sensors');
+      };
+
+      // 3D Raycasting: Virtual Anemometer Probe OR 3D Porous Canopy Placement
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downX = 0, downY = 0;
+      const canvas = renderer.domElement;
+      canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
+      canvas.addEventListener('pointerup', e => {
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects([groundMesh, ...buildingGroup.children], false);
+        if (hits.length > 0) {
+          const pt = hits[0].point;
+          if (state.placeCanopyMode) {
+            state.canopies.push({
+              x: pt.x, y: pt.z, w: 22, d: 22, h: 13,
+              lad: state.canopyLAD, cd: state.canopyCd
+            });
+            rebuildCanopyMeshes();
+            solveEulerianFlow();
+            updateValidation();
+            showToast(`Placed 3D Porous Canopy at (${pt.x.toFixed(0)}, ${pt.z.toFixed(0)})`);
+            return;
+          }
+          const sx = pt.x, sy = pt.z, sz = Math.max(2.0, pt.y + 2.0);
+          probeMarker.position.set(sx, sz, sy);
+          probeMarker.visible = true;
+          const u = sampleField(uField, sx, sy, sz);
+          const v = sampleField(vField, sx, sy, sz);
+          const w = sampleField(wField, sx, sy, sz);
+          const spd = Math.hypot(u, v, w);
+          const dT = sampleField(tempField, sx, sy, sz);
+          const conc = sampleField(concField, sx, sy, sz);
+          document.getElementById('probe-readout').innerHTML =
+            `<span class="text-sky-300">Pos:</span> (${sx.toFixed(1)}, ${sy.toFixed(1)}, z=${sz.toFixed(1)}m)<br>` +
+            `<span class="text-emerald-300">|U|:</span> ${spd.toFixed(2)} m/s <span class="text-slate-500">|</span> u=${u.toFixed(2)}, v=${v.toFixed(2)}, w=${w.toFixed(2)}<br>` +
+            `<span class="text-amber-300">ΔT:</span> +${dT.toFixed(2)} °C <span class="text-slate-500">|</span> <span class="text-violet-300">Conc:</span> ${conc.toFixed(1)} µg/m³`;
+        }
+      });
+    }
+
+    // =========================================================================
+    // 13. MAIN ANIMATION LOOP & WINDOW.ONLOAD BOOTSTRAP
+    // =========================================================================
+    let lastTime = 0, sliceRefreshCounter = 0;
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.08, (now - lastTime) / 1000 || 0.016);
+      lastTime = now;
+
+      if (controls && typeof controls.update === 'function') controls.update();
+      if (!state.paused && state.showPlume) {
+        stepParticles(dt * 2.4);
+        if (state.scalarField === 'conc' && ++sliceRefreshCounter % 18 === 0) {
+          updateSliceMesh();
+        }
+      }
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      try {
+        if (typeof THREE === 'undefined') {
+          throw new Error('Three.js failed to load from CDN. Please check network access.');
+        }
+        allocGrid(state.nx, state.ny, state.nz);
+        initThree();
+        bindUI();
+        loadGeoJSON(PRESET_GEOJSONS.cedval_a1, 'cedval_a1');
+        animate(0);
+      } catch (err) {
+        const banner = document.getElementById('error-banner');
+        banner.textContent = 'UrbanFlow-3D Startup Error: ' + (err && err.message ? err.message : String(err));
+        banner.classList.remove('hidden');
+        console.error(err);
+      }
+    };
+  })();
+  </script>
+</body>
+</html>
